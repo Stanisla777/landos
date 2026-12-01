@@ -1,40 +1,126 @@
-Блок полей "Другие вычеты. Например, на лечение или обучение"
-Максимольное  900000
+mounted() {
+    this.skipNextWatch = true;
 
-<div class="calculator__row small-margin">
-        <div class="calc-tax-deduc-new__block-subtitle small-grey">
-          <p>Другие вычеты. Например, на лечение или обучение</p>
-        </div>
-        <div class="calc-tax-deduc-new__row-grid-auto-column" v-if="visibleOtherDeductions.length > 0">
-          <div
-            v-for="(item, index) in visibleOtherDeductions"
-            :key="item.id"
-            class="input-story-container"
-          >
-            <DsInput
-              class="height-56"
-              v-model="item.value"
-              :label="'Другие вычеты за ' + getDisplayYear(index) + ' год, ₽'"
-              preset="amount"
-              labelPosition="inside"
-              :unit="''"
-              :maxlength="100"
-              :autocomplete="'off'"
-            />
-          </div>
-        </div>
-      </div>
+    this.$nextTick(() => {
+      const fields = {};
+      this.array_all_income_period.forEach(tab => {
+        fields[tab.modelInput] = tab.value || '';
 
-Формируется из 
-previousPaymentsMan:{
-      receive_this_and_other_objects: 0, //то же что равно 0,
-      receive_this_objects : 0,
-      receive_other_objects: 0, //то же что равно 0,
-      for_mortgage_interest: 0, //то же что равно 0,
-      otherDeductions: [
-        { id: 'od_1', modelInput: 'other_deduction_1', value: 0 },
-        { id: 'od_2', modelInput: 'other_deduction_2', value: 0 },
-        { id: 'od_3', modelInput: 'other_deduction_3', value: 0 }
-      ]
+        if (tab.additionalCoefficient) {
+          const baseKey = tab.additionalCoefficient.modelInput;
+          fields[baseKey + '_district'] = tab.additionalCoefficient.districtCoefficient.value || '';
+          fields[baseKey + '_northern'] = tab.additionalCoefficient.northernAllowance.value || '';
+        }
+      });
+      this.fieldsIncome = fields;
+      this.$nextTick(() => {
+        this.skipNextWatch = false;
+        this.isInitialized = true;
+      });
+    });
 
-    }, а именно из массива otherDeductions
+  },
+watch: {
+    // 1. Реагирует на изменения в Store (клик по табу или загрузка)
+    array_all_income_period: {
+      handler() {
+        this.skipNextWatch = true;
+        this.isSanitizing = true;
+
+        this.$nextTick(() => {
+          const fields = {};
+          this.array_all_income_period.forEach(tab => {
+            fields[tab.modelInput] = tab.value ? Number(tab.value).toLocaleString('ru-RU') : '';
+
+            if (tab.additionalCoefficient) {
+              const baseKey = tab.additionalCoefficient.modelInput;
+              fields[baseKey + '_district'] = tab.additionalCoefficient.districtCoefficient.value || '';
+              fields[baseKey + '_northern'] = tab.additionalCoefficient.northernAllowance.value || '';
+            }
+          });
+
+          this.fieldsIncome = fields;
+
+          this.$nextTick(() => {
+            this.skipNextWatch = false;
+            this.isSanitizing = false;
+            this.isInitialized = true;
+          });
+        });
+      },
+      deep: true
+    },
+
+    // 2. Реагируем на ввод пользователя И применяем ограничение
+    fieldsIncome: {
+      handler(newValue) {
+        if (this.skipNextWatch || !this.isInitialized || this.isSanitizing) {
+          return;
+        }
+
+        const MAX_LIMIT = 10000000;
+        let needsCorrection = false;
+        const correctedFields = { ...newValue };
+        const validModelInputs = this.visibleBlockIncomePeriod.map(item => item.modelInput);
+
+        for (const key in correctedFields) {
+          if (validModelInputs.includes(key)) {
+            const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
+            const num = parseFloat(cleanStr);
+
+            if (!isNaN(num) && num > MAX_LIMIT) {
+              correctedFields[key] = Number(MAX_LIMIT).toLocaleString('ru-RU');
+              needsCorrection = true;
+            }
+          }
+        }
+
+        if (needsCorrection) {
+          // 1. Блокируем вотчер
+          this.isSanitizing = true;
+          this.skipNextWatch = true;
+
+          // 2. Мгновенно перезаписываем значения
+          Object.assign(this.fieldsIncome, correctedFields);
+
+          // 3. ⭐ МАГИЯ ИСПРАВЛЕНИЯ КУРСОРА (как в useMaxValue)
+          this.$nextTick(() => {
+            // Находим именно тот input, в котором сейчас печатает пользователь
+            const activeInput = document.activeElement;
+
+            // Проверяем, что это действительно нативный input и он поддерживает управление курсором
+            if (activeInput && activeInput.tagName === 'INPUT' && typeof activeInput.setSelectionRange === 'function') {
+              const maxFormatted = Number(MAX_LIMIT).toLocaleString('ru-RU');
+
+              // Принудительно синхронизируем значение в DOM (на случай, если маска DsInput "отстала")
+              activeInput.value = maxFormatted;
+              activeInput.focus();
+
+              // Ждем отрисовки кадра, чтобы маска компонента успела отработать, и ставим курсор в конец
+              requestAnimationFrame(() => {
+                activeInput.setSelectionRange(maxFormatted.length, maxFormatted.length);
+              });
+            }
+
+            // 4. Снимаем блокировку
+            this.isSanitizing = false;
+            this.skipNextWatch = false;
+          });
+
+          // Прерываем выполнение, не вызывая debouncedUpdate для этой коррекции
+          return;
+        }
+
+        // Если коррекция не потребовалась, работаем как обычно
+        this.debouncedIncomeUpdate(newValue);
+      },
+      deep: true,
+      immediate: false
+    },
+    currentAmountEstate() {
+      this.checkFieldsAgainstLimits();
+    },
+    interest_paid() {
+      this.checkFieldsAgainstLimits();
+    }
+  },
