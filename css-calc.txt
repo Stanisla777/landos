@@ -1,25 +1,31 @@
-// был выбран период за сколько хотят вернуть налог мужа
-    mutationTabTimeMan(state, received_perem) {
-      const targetId = String(received_perem);
-      const activeIndex = state.array_all_income_period_man.findIndex(
-        item => String(item.id) === targetId
-      );
+mutationTabTimeMan(state, received_perem) {
+  const targetId = String(received_perem);
+  const activeIndex = state.array_all_income_period_man.findIndex(
+    item => String(item.id) === targetId
+  );
 
-      state.array_all_income_period_man.forEach((item, index) => {
-        if (index === activeIndex) {
-          item.isActive = true;
-        } else {
-          item.isActive = false;
+  state.array_all_income_period_man.forEach((item, index) => {
+    if (index === activeIndex) {
+      item.isActive = true;
+    } else {
+      item.isActive = false;
 
-          // ГЛАВНОЕ: если год идет ПОСЛЕ выбранного, очищаем ВСЮ сущность целиком
-          if (index > activeIndex) {
-            item.value = '';
+      // ГЛАВНОЕ: если год идет ПОСЛЕ выбранного, очищаем ВСЮ сущность целиком
+      if (index > activeIndex) {
+        // 1. Очищаем основной доход
+        item.value = '';
 
-            if (item.additionalCoefficient) {
-              item.additionalCoefficient.districtCoefficient.value = '';
-              item.additionalCoefficient.northernAllowance.value = '';
-            }
-          }
+        // 2. Очищаем коэффициенты (присваиваем пустой массив [], так как компонент ожидает массив объектов)
+        if (item.additionalCoefficient) {
+          item.additionalCoefficient.districtCoefficient.value = [];
+          item.additionalCoefficient.northernAllowance.value = [];
         }
-      });
-    },
+
+        // ⭐ 3. НОВОЕ: Очищаем значение вычета за этот конкретный год
+        if (state.previousPaymentsMan.otherDeductions && state.previousPaymentsMan.otherDeductions[index]) {
+          state.previousPaymentsMan.otherDeductions[index].value = '';
+        }
+      }
+    }
+  });
+}
