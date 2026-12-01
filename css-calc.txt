@@ -1,36 +1,163 @@
-<div v-for="(item, index) in visibleBlockIncomePeriodReversed" :key="item.id">
-    <div class="calc-tax-deduc-new__block-subtitle small-grey">
-      <p>Данные за {{ getDisplayYear(index) }} год</p>
-    </div>
-    
-    <div class="calc-tax-deduc-new__row-three-column">
-      <div class="input-story-container">
-        <DsInput
-          class="height-56"
-          v-model="fieldsIncome[item.modelInput]"
-          :label="'Среднемесячный доход в ' + getDisplayYear(index) + ' году, ₽'"
-          preset="amount"
-          labelPosition="inside"
-          :unit="''"
-          :maxlength="100"
-          :autocomplete="'off'"
-        />
-      </div>
-      <!-- остальные поля -->
-    </div>
-  </div>
+<DsInput
+            class="height-56"
+            v-model="previousPayments.receive_this_and_other_objects"
+            :label="'Полученный по этому и другим объектам, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
 
-visibleBlockIncomePeriodReversed() {
+export default {
+  name: 'component-income-man',
+  mixins: [sandToStoreAmountFieldObject('ActionInputPreviousPaymentsMan', 'previousPaymentsMan')],
+
+
+/* eslint-disable */
+import store from "../store";
+import {debounce} from "../../../modules/debounce";
+export function sandToStoreAmountFieldObject(actionName,computedPropName) {
+  return {
+    data() {
+      return {
+        previousPayments: {
+          receive_this_and_other_objects: 0,
+          receive_this_objects : 0,
+          for_mortgage_interest: 0,
+          receive_other_objects: 0,
+        },
+        isInitialized: false,
+        skipNextWatch: true,
+      };
+    },
+
+    methods:{
+
+    },
+    created() {
+      this.debouncedIncomeUpdatepreviousPayments = debounce((newFields) => {
+        if (this.skipNextWatch || !this.isInitialized) return;
+
+        const cleanedPayments = {};
+        for (const key in newFields) {
+          const val = newFields[key];
+          const cleanStr = String(val).replace(/\s/g, '');
+          cleanedPayments[key] = cleanStr === '' ? '' : (isNaN(parseFloat(cleanStr)) ? cleanStr : parseFloat(cleanStr));
+        }
+        store.dispatch('ActionShowLoader', true);
+        store.dispatch(actionName, cleanedPayments)
+          .finally(() => {
+            store.dispatch('ActionShowLoader', false);
+          });
+
+
+
+      }, 500);
+    },
+    mounted(){
+      this.skipNextWatch = true;
+      this.$nextTick(()=>{
+        const receive_this_and_other_objects = this[computedPropName]['receive_this_and_other_objects'];
+        if (receive_this_and_other_objects === 0 || receive_this_and_other_objects === '' || receive_this_and_other_objects === null || receive_this_and_other_objects === undefined){
+          this.previousPayments.receive_this_and_other_objects = ''
+        } else {
+          this.previousPayments.receive_this_and_other_objects = receive_this_and_other_objects
+        }
+
+        const receive_this_objects = this[computedPropName]['receive_this_objects'];
+        if (receive_this_objects === 0 || receive_this_objects === '' || receive_this_objects === null || receive_this_objects === undefined){
+          this.previousPayments.receive_this_objects = ''
+        } else {
+          this.previousPayments.receive_this_objects = receive_this_objects
+        }
+
+
+
+        // this.previousPayments.for_mortgage_interest = this[computedPropName]['for_mortgage_interest']
+        const for_mortgage_interest = this[computedPropName]['for_mortgage_interest'];
+        if (for_mortgage_interest === 0 || for_mortgage_interest === '' || for_mortgage_interest === null || for_mortgage_interest === undefined){
+          this.previousPayments.for_mortgage_interest = ''
+        } else {
+          this.previousPayments.for_mortgage_interest = for_mortgage_interest
+        }
+
+
+        // this.previousPayments.receive_other_objects = this[computedPropName]['receive_other_objects'];
+        const receive_other_objects = this[computedPropName]['receive_other_objects'];
+        if (receive_other_objects === 0 || receive_other_objects === '' || receive_other_objects === null || receive_other_objects === undefined){
+          this.previousPayments.receive_other_objects = ''
+        } else {
+          this.previousPayments.receive_other_objects = receive_other_objects
+        }
+
+        this.$nextTick(() => {
+          this.skipNextWatch = false;
+          this.isInitialized = true;
+        });
+      })
+    },
+    watch:{
+      previousPayments: {
+        handler(newFields) {
+          if (this.skipNextWatch || !this.isInitialized) return;
+          this.debouncedIncomeUpdatepreviousPayments(newFields);
+        },
+        deep: true,
+        immediate: false
+      }
+    },
+    beforeUnmount() {
+      if (this.debouncedIncomeUpdatepreviousPayments) {
+        this.debouncedIncomeUpdatepreviousPayments.cancel();
+      }
+    }
+  }
+
+
+
+}
+
+store
+
+//предыдущие выплаты
+    previousPaymentsMan:{
+      receive_this_and_other_objects: 0, //то же что равно 0,
+      receive_this_objects : 0,
+      receive_other_objects: 0, //то же что равно 0,
+      for_mortgage_interest: 0, //то же что равно 0,
+
+    },
+
+И есть такой блок
+<div class="calc-tax-deduc-new__row-grid-auto-column">
+          <div v-for="(item,index) in visibleBlockIncomePeriodReversed" :key="item.id"  class="input-story-container">
+            <DsInput
+              class="height-56"
+              v-model="fieldsIncome[item.modelInput]"
+              :label="'Вычеты за ' + getDisplayYear(index) + ' ₽'"
+              preset="amount"
+              labelPosition="inside"
+              :unit="''"
+              :maxlength="100"
+              :autocomplete="'off'"
+            />
+          </div>
+        </div>
+
+
+array_all_income_period() {
+      return store.getters.ARRAYALLINCOMEPERIODMAN;
+    },
+    visibleBlockIncomePeriod() {
+      const activeIndex = this.array_all_income_period.findIndex(tab => tab.isActive === true);
+      if (activeIndex === -1) return [];
+      return this.array_all_income_period.slice(0, activeIndex + 1);
+    },
+    visibleBlockIncomePeriodReversed() {
       // slice() создаёт копию, чтобы не мутировать исходный массив
       return this.visibleBlockIncomePeriod.slice().reverse();
-    }
-
-
----------------
-
-getDisplayYear(index) {
-      const totalItems = this.visibleBlockIncomePeriod.length;
-      // Формула: последний год в исходном массиве минус текущий index
-      return this.data_year + (totalItems - 1 - index);
-    }
+    },
 
