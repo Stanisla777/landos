@@ -1,32 +1,34 @@
-<div class="calculator__container-block">
-    <div class="_wrap ds-tabs__content" v-if="view==='man'">
-      <DsTab v-for="item in array_all_income_period_man"
-         :data-id="item.id"
-         :text="item.text"
-         :class="item.isActive ? '_active' : ''"
-         v-show="item.isShow && data_year!==new Date().getFullYear() - 1"
-         @click="tabsClickMan"
-      />
-    </div>
+store.watch(
+      state => state.data_year,
+      (newYear) => {
+        const currentYear = new Date().getFullYear();
+        const diff = currentYear - newYear;
 
-mutationCalendarYear(state, received_perem) {
-      state.data_year = received_perem;
-    },
+        let targetId = null;
+        if (diff === 0) targetId = null;
+        else if (diff === 1) targetId = "1";
+        else if (diff === 2) targetId = "2";
+        else if (diff >= 3) targetId = "3";
 
-доходы
-<DsInput
-            class="height-56"
-            v-model="fieldsIncome[item.modelInput]"
-            :label="'Среднемесячный доход в ' + getDisplayYear(index) + ' году, ₽'"
-            preset="amount"
-            labelPosition="inside"
-            :unit="''"
-            :maxlength="100"
-            :autocomplete="'off'"
-          />
+        // Вызываем вашу существующую функцию для обновления табов и очистки доходов/коэффициентов
+        updateIncomePeriodArray(store.state.array_all_income_period_man, targetId);
+        updateIncomePeriodArray(store.state.array_all_income_period_wife, targetId);
 
-visibleBlockIncomePeriod() {
-      const activeIndex = this.array_all_income_period.findIndex(tab => tab.isActive === true);
-      if (activeIndex === -1) return [];
-      return this.array_all_income_period.slice(0, activeIndex + 1);
-    },
+        // ⭐ ДОБАВЛЯЕМ ЯВНУЮ ОЧИСТКУ НОВЫХ ВЫЧЕТОВ (otherDeductions)
+        const clearDeductions = (deductionsArray, activeTargetId) => {
+          if (!deductionsArray) return;
+          // Если targetId === null (текущий год), активный индекс = -1 (все прошлые годы очищаются)
+          const activeIndex = activeTargetId === null ? -1 : parseInt(activeTargetId) - 1;
+          
+          deductionsArray.forEach((item, index) => {
+            if (activeIndex === -1 || index > activeIndex) {
+              item.value = ''; // Очищаем значение вычета
+            }
+          });
+        };
+
+        clearDeductions(store.state.previousPaymentsMan.otherDeductions, targetId);
+        clearDeductions(store.state.previousPaymentsWife.otherDeductions, targetId);
+      },
+      { immediate: true }
+    );
