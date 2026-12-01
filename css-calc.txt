@@ -1,105 +1,104 @@
-<DsInput
-            class="height-56"
-            v-model="previousPayments.receive_this_and_other_objects"
-            :label="'Полученный по этому и другим объектам, ₽'"
-            preset="amount"
-            labelPosition="inside"
-            :unit="''"
-            :hint="''"
-            :maxlength="100"
-            :autocomplete="'off'"
-          />
-        </div>
+// В state вашего store:
+previousPaymentsMan: {
+  receive_this_and_other_objects: 0,
+  receive_this_objects: 0,
+  receive_other_objects: 0,
+  for_mortgage_interest: 0,
+  // ⭐ НОВЫЙ МАССИВ для вычетов по годам
+  otherDeductions: [
+    { id: 'od_1', modelInput: 'other_deduction_1', value: 0 },
+    { id: 'od_2', modelInput: 'other_deduction_2', value: 0 },
+    { id: 'od_3', modelInput: 'other_deduction_3', value: 0 }
+  ]
+},
+// То же самое сделать для previousPaymentsWife
 
-export default {
-  name: 'component-income-man',
-  mixins: [sandToStoreAmountFieldObject('ActionInputPreviousPaymentsMan', 'previousPaymentsMan')],
-
+------------------------------------
 
 /* eslint-disable */
 import store from "../store";
-import {debounce} from "../../../modules/debounce";
-export function sandToStoreAmountFieldObject(actionName,computedPropName) {
+import { debounce } from "../../../modules/debounce";
+
+export function sandToStoreAmountFieldObject(actionName, computedPropName) {
   return {
     data() {
       return {
         previousPayments: {
-          receive_this_and_other_objects: 0,
-          receive_this_objects : 0,
-          for_mortgage_interest: 0,
-          receive_other_objects: 0,
+          receive_this_and_other_objects: '',
+          receive_this_objects: '',
+          for_mortgage_interest: '',
+          receive_other_objects: '',
+          otherDeductions: [] //  Добавляем массив в локальное состояние
         },
         isInitialized: false,
         skipNextWatch: true,
       };
     },
 
-    methods:{
-
-    },
     created() {
       this.debouncedIncomeUpdatepreviousPayments = debounce((newFields) => {
         if (this.skipNextWatch || !this.isInitialized) return;
 
-        const cleanedPayments = {};
-        for (const key in newFields) {
-          const val = newFields[key];
+        //  Вспомогательная функция для единой очистки значений
+        const cleanValue = (val) => {
           const cleanStr = String(val).replace(/\s/g, '');
-          cleanedPayments[key] = cleanStr === '' ? '' : (isNaN(parseFloat(cleanStr)) ? cleanStr : parseFloat(cleanStr));
-        }
+          return cleanStr === '' ? '' : (isNaN(parseFloat(cleanStr)) ? cleanStr : parseFloat(cleanStr));
+        };
+
+        const cleanedPayments = {
+          // Плоские поля
+          receive_this_and_other_objects: cleanValue(newFields.receive_this_and_other_objects),
+          receive_this_objects: cleanValue(newFields.receive_this_objects),
+          for_mortgage_interest: cleanValue(newFields.for_mortgage_interest),
+          receive_other_objects: cleanValue(newFields.receive_other_objects),
+          
+          //  Массив объектов: сохраняем id и modelInput, очищаем только value
+          otherDeductions: (newFields.otherDeductions || []).map(item => ({
+            id: item.id,
+            modelInput: item.modelInput,
+            value: cleanValue(item.value)
+          }))
+        };
+
         store.dispatch('ActionShowLoader', true);
         store.dispatch(actionName, cleanedPayments)
           .finally(() => {
             store.dispatch('ActionShowLoader', false);
           });
-
-
-
       }, 500);
     },
-    mounted(){
+
+    mounted() {
       this.skipNextWatch = true;
-      this.$nextTick(()=>{
-        const receive_this_and_other_objects = this[computedPropName]['receive_this_and_other_objects'];
-        if (receive_this_and_other_objects === 0 || receive_this_and_other_objects === '' || receive_this_and_other_objects === null || receive_this_and_other_objects === undefined){
-          this.previousPayments.receive_this_and_other_objects = ''
-        } else {
-          this.previousPayments.receive_this_and_other_objects = receive_this_and_other_objects
-        }
+      this.$nextTick(() => {
+        const storeData = this[computedPropName] || {};
 
-        const receive_this_objects = this[computedPropName]['receive_this_objects'];
-        if (receive_this_objects === 0 || receive_this_objects === '' || receive_this_objects === null || receive_this_objects === undefined){
-          this.previousPayments.receive_this_objects = ''
-        } else {
-          this.previousPayments.receive_this_objects = receive_this_objects
-        }
+        // Вспомогательная функция для начального форматирования
+        const formatInitial = (val) => {
+          if (val === 0 || val === '' || val === null || val === undefined) return '';
+          return val;
+        };
 
+        // 1. Инициализируем плоские поля
+        this.previousPayments.receive_this_and_other_objects = formatInitial(storeData.receive_this_and_other_objects);
+        this.previousPayments.receive_this_objects = formatInitial(storeData.receive_this_objects);
+        this.previousPayments.for_mortgage_interest = formatInitial(storeData.for_mortgage_interest);
+        this.previousPayments.receive_other_objects = formatInitial(storeData.receive_other_objects);
 
-
-        // this.previousPayments.for_mortgage_interest = this[computedPropName]['for_mortgage_interest']
-        const for_mortgage_interest = this[computedPropName]['for_mortgage_interest'];
-        if (for_mortgage_interest === 0 || for_mortgage_interest === '' || for_mortgage_interest === null || for_mortgage_interest === undefined){
-          this.previousPayments.for_mortgage_interest = ''
-        } else {
-          this.previousPayments.for_mortgage_interest = for_mortgage_interest
-        }
-
-
-        // this.previousPayments.receive_other_objects = this[computedPropName]['receive_other_objects'];
-        const receive_other_objects = this[computedPropName]['receive_other_objects'];
-        if (receive_other_objects === 0 || receive_other_objects === '' || receive_other_objects === null || receive_other_objects === undefined){
-          this.previousPayments.receive_other_objects = ''
-        } else {
-          this.previousPayments.receive_other_objects = receive_other_objects
-        }
+        // 2. Инициализируем массив вычетов по годам
+        this.previousPayments.otherDeductions = (storeData.otherDeductions || []).map(item => ({
+          ...item,
+          value: formatInitial(item.value)
+        }));
 
         this.$nextTick(() => {
           this.skipNextWatch = false;
           this.isInitialized = true;
         });
-      })
+      });
     },
-    watch:{
+
+    watch: {
       previousPayments: {
         handler(newFields) {
           if (this.skipNextWatch || !this.isInitialized) return;
@@ -109,46 +108,52 @@ export function sandToStoreAmountFieldObject(actionName,computedPropName) {
         immediate: false
       }
     },
+
     beforeUnmount() {
       if (this.debouncedIncomeUpdatepreviousPayments) {
         this.debouncedIncomeUpdatepreviousPayments.cancel();
       }
     }
-  }
-
-
-
+  };
 }
+--------------------------------------
+<template>
+  <!-- ... ваши старые поля receive_this_and_other_objects и т.д. ... -->
 
-store
+  <!-- ⭐ НОВЫЙ БЛОК: Другие вычеты по годам -->
+  <div class="calc-tax-deduc-new__row-grid-auto-column" v-if="visibleOtherDeductions.length > 0">
+    <div 
+      v-for="(item, index) in visibleOtherDeductions" 
+      :key="item.id"  
+      class="input-story-container"
+    >
+      <DsInput
+        class="height-56"
+        v-model="item.value" 
+        :label="'Другие вычеты за ' + getDisplayYear(index) + ' год, ₽'"
+        preset="amount"
+        labelPosition="inside"
+        :unit="''"
+        :maxlength="100"
+        :autocomplete="'off'"
+      />
+    </div>
+  </div>
+</template>
 
-//предыдущие выплаты
-    previousPaymentsMan:{
-      receive_this_and_other_objects: 0, //то же что равно 0,
-      receive_this_objects : 0,
-      receive_other_objects: 0, //то же что равно 0,
-      for_mortgage_interest: 0, //то же что равно 0,
+<script>
+import store from "../store";
+import { sandToStoreAmountFieldObject } from '../mixin/sandToStoreAmountFieldObject';
 
+export default {
+  name: 'component-income-man',
+  mixins: [sandToStoreAmountFieldObject('ActionInputPreviousPaymentsMan', 'previousPaymentsMan')],
+  
+  computed: {
+    data_year() {
+      return store.getters.DATAYEAR;
     },
-
-И есть такой блок
-<div class="calc-tax-deduc-new__row-grid-auto-column">
-          <div v-for="(item,index) in visibleBlockIncomePeriodReversed" :key="item.id"  class="input-story-container">
-            <DsInput
-              class="height-56"
-              v-model="fieldsIncome[item.modelInput]"
-              :label="'Вычеты за ' + getDisplayYear(index) + ' ₽'"
-              preset="amount"
-              labelPosition="inside"
-              :unit="''"
-              :maxlength="100"
-              :autocomplete="'off'"
-            />
-          </div>
-        </div>
-
-
-array_all_income_period() {
+    array_all_income_period() {
       return store.getters.ARRAYALLINCOMEPERIODMAN;
     },
     visibleBlockIncomePeriod() {
@@ -157,7 +162,21 @@ array_all_income_period() {
       return this.array_all_income_period.slice(0, activeIndex + 1);
     },
     visibleBlockIncomePeriodReversed() {
-      // slice() создаёт копию, чтобы не мутировать исходный массив
       return this.visibleBlockIncomePeriod.slice().reverse();
     },
+    
+    // ⭐ НОВЫЙ COMPUTED: берем только то количество вычетов, которое соответствует видимым годам
+    visibleOtherDeductions() {
+      const visibleYearsCount = this.visibleBlockIncomePeriodReversed.length;
+      return (this.previousPayments.otherDeductions || []).slice(0, visibleYearsCount);
+    }
+  },
 
+  methods: {
+    getDisplayYear(index) {
+      const totalItems = this.visibleBlockIncomePeriod.length;
+      return this.data_year + (totalItems - 1 - index);
+    }
+  }
+};
+</script>
