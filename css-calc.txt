@@ -112,26 +112,25 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
       isSanitizing.value = true;
       skipNextWatch.value = true;
 
+      // Обновляем реактивную модель Vue
       Object.assign(previousPayments.value, correctedFields);
 
       nextTick(() => {
+        // 🔥 НАДЕЖНЫЙ ПОИСК АКТИВНОГО ИНПУТА
         let target = document.activeElement;
         if (target && target.tagName !== 'INPUT') {
-          target = target.querySelector('input');
+          target = target.querySelector('input') || (target.parentElement && target.parentElement.querySelector('input'));
         }
 
         if (target && typeof target.setSelectionRange === 'function') {
-          const activeClean = String(target.value).replace(/\s/g, '');
           let correctedValueForActiveInput = null;
 
+          // 🔥 ПРОСТАЯ И НАДЕЖНАЯ ПРОВЕРКА: 
+          // Мы ищем поле, которое БЫЛО изменено нашей логикой коррекции.
+          // Поскольку пользователь печатает только в одном поле, это и есть нужное нам поле.
           const flatKeys = ['receive_this_and_other_objects', 'receive_this_objects', 'receive_other_objects', 'for_mortgage_interest'];
           for (const key of flatKeys) {
-            const newClean = String(newFields[key]).replace(/\s/g, '');
-            const correctedClean = String(correctedFields[key]).replace(/\s/g, '');
-            
-            // 🔥 ИСПРАВЛЕНИЕ: Проверяем совпадение И с новым значением (которое ввёл пользователь), 
-            // И с уже исправленным значением (которое Vue мог успеть отрисовать в DOM до nextTick).
-            if ((activeClean === newClean || activeClean === correctedClean) && correctedFields[key] !== newFields[key]) {
+            if (correctedFields[key] !== newFields[key]) {
               correctedValueForActiveInput = correctedFields[key];
               break;
             }
@@ -139,17 +138,14 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
 
           if (!correctedValueForActiveInput && Array.isArray(newFields.otherDeductions)) {
             for (let i = 0; i < newFields.otherDeductions.length; i++) {
-              const newClean = String(newFields.otherDeductions[i].value).replace(/\s/g, '');
-              const correctedClean = String(correctedFields.otherDeductions[i].value).replace(/\s/g, '');
-              
-              if ((activeClean === newClean || activeClean === correctedClean) && correctedFields.otherDeductions[i].value !== newFields.otherDeductions[i].value) {
+              if (correctedFields.otherDeductions[i].value !== newFields.otherDeductions[i].value) {
                 correctedValueForActiveInput = correctedFields.otherDeductions[i].value;
                 break;
               }
             }
           }
 
-          // ⭐ МАГИЯ ИСПРАВЛЕНИЯ КУРСОРА
+          // ⭐ МАГИЯ ИСПРАВЛЕНИЯ КУРСОРА (применяется, если мы нашли исправленное значение)
           if (correctedValueForActiveInput) {
             target.value = correctedValueForActiveInput;
             target.focus();
