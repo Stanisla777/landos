@@ -1,48 +1,32 @@
-//что-то изменилось в input период за сколько хотят вернуть налог мужа
-    mutationInputIncomeMan(state, received_perem) {
-      // received_perem выглядит так: { field_1: '50000', field_coefficient_1_district: '1.5', ... }
+<div class="calculator__container-block">
+    <div class="_wrap ds-tabs__content" v-if="view==='man'">
+      <DsTab v-for="item in array_all_income_period_man"
+         :data-id="item.id"
+         :text="item.text"
+         :class="item.isActive ? '_active' : ''"
+         v-show="item.isShow && data_year!==new Date().getFullYear() - 1"
+         @click="tabsClickMan"
+      />
+    </div>
 
-      Object.keys(received_perem).forEach(key => {
-        const newValue = received_perem[key];
-
-        // Ищем нужный год в массиве
-        state.array_all_income_period_man.forEach(item => {
-          // Вариант А: это основной доход
-          if (item.modelInput === key) {
-            item.value = newValue;
-          }
-          // районный коэффициент
-          else if (item.additionalCoefficient && (item.additionalCoefficient.modelInput + '_district') === key) {
-            item.additionalCoefficient.districtCoefficient.value = newValue;
-          }
-          // это северная надбавка
-          else if (item.additionalCoefficient && (item.additionalCoefficient.modelInput + '_northern') === key) {
-            item.additionalCoefficient.northernAllowance.value = newValue;
-          }
-        });
-      });
+mutationCalendarYear(state, received_perem) {
+      state.data_year = received_perem;
     },
-    //что-то изменилось в input период за сколько хотят вернуть налог жены
-    mutationInputIncomeWife(state, received_perem) {
-      // received_perem выглядит так: { field_1: '50000', field_coefficient_1_district: '1.5', ... }
 
-      Object.keys(received_perem).forEach(key => {
-        const newValue = received_perem[key];
+доходы
+<DsInput
+            class="height-56"
+            v-model="fieldsIncome[item.modelInput]"
+            :label="'Среднемесячный доход в ' + getDisplayYear(index) + ' году, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
 
-        // Ищем нужный год в массиве
-        state.array_all_income_period_wife.forEach(item => {
-          // Вариант А: это основной доход
-          if (item.modelInput === key) {
-            item.value = newValue;
-          }
-          // Вариант Б: это районный коэффициент
-          else if (item.additionalCoefficient && (item.additionalCoefficient.modelInput + '_district') === key) {
-            item.additionalCoefficient.districtCoefficient.value = newValue;
-          }
-          // Вариант В: это северная надбавка
-          else if (item.additionalCoefficient && (item.additionalCoefficient.modelInput + '_northern') === key) {
-            item.additionalCoefficient.northernAllowance.value = newValue;
-          }
-        });
-      });
+visibleBlockIncomePeriod() {
+      const activeIndex = this.array_all_income_period.findIndex(tab => tab.isActive === true);
+      if (activeIndex === -1) return [];
+      return this.array_all_income_period.slice(0, activeIndex + 1);
     },
