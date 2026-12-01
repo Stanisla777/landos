@@ -1,88 +1,355 @@
-/**
- * Безопасно объединяет пришедшие данные предыдущих выплат с состоянием Store
- * @param {Object} statePayments - объект из state (например, state.previousPaymentsMan)
- * @param {Object} incomingPayments - объект, пришедший из data-answers
- */
-function mergePreviousPayments(statePayments, incomingPayments) {
-  if (!incomingPayments) return;
+<div class="calculator__row small-margin" v-if="data_year!==new Date().getFullYear()">
+      <div class="calculator__row-title-container">
+        <p class="calculator__row-title" :class="check_calculate_together ? 'small' : ''">Предыдущие вычеты</p>
+      </div>
 
-  // 1. Обновляем плоские поля (проверяем !== undefined, чтобы разрешить установку в 0 или '')
-  if (incomingPayments.receive_this_and_other_objects !== undefined) {
-    statePayments.receive_this_and_other_objects = incomingPayments.receive_this_and_other_objects;
-  }
-  if (incomingPayments.receive_this_objects !== undefined) {
-    statePayments.receive_this_objects = incomingPayments.receive_this_objects;
-  }
-  if (incomingPayments.receive_other_objects !== undefined) {
-    statePayments.receive_other_objects = incomingPayments.receive_other_objects;
-  }
-  if (incomingPayments.for_mortgage_interest !== undefined) {
-    statePayments.for_mortgage_interest = incomingPayments.for_mortgage_interest;
-  }
+      <div class="calculator__grid-column two-column">
+        <div class="input-story-container"
+             v-if="(!check_calculate_together && apartment_price - funds_used >= currentAmountEstate) ||
+             (check_calculate_together && apartment_price - funds_used >= (currentAmountEstate * 2))">
+          <div class="calc-tax-deduc-new__block-subtitle small-grey">
+            <p>За покупку недвижимости</p>
+          </div>
+          <!--Если выполняется услове описанное в тз Стоимость недвижимости - Сумма использованных средств гос. поддержки больше  Максимальной суммы вычета за недвижимость-->
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.receive_this_and_other_objects"
+            :label="'Полученный по этому и другим объектам, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+        <div class="input-story-container"
+             v-if="(!check_calculate_together && apartment_price - funds_used < currentAmountEstate) ||
+             (check_calculate_together && apartment_price - funds_used < (currentAmountEstate * 2))">
+          <div class="calc-tax-deduc-new__block-subtitle small-grey">
+            <p>За покупку недвижимости</p>
+          </div>
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.receive_this_objects"
+            :label="'Полученный по этому объекту, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
 
-  // 2. Безопасно обновляем массив otherDeductions
-  if (incomingPayments.otherDeductions && Array.isArray(incomingPayments.otherDeductions)) {
-    incomingPayments.otherDeductions.forEach((incomingItem, index) => {
-      // Если в стейте ещё нет элемента на этом индексе, создаём его с дефолтной структурой
-      if (!statePayments.otherDeductions[index]) {
-        statePayments.otherDeductions[index] = { 
-          id: incomingItem.id || `od_${index + 1}`, 
-          modelInput: incomingItem.modelInput || `other_deduction_${index + 1}`, 
-          value: 0 
+        <div class="input-story-container display-flex"
+             v-if="(!check_calculate_together && apartment_price - funds_used < currentAmountEstate) ||
+             (check_calculate_together && apartment_price - funds_used < (currentAmountEstate * 2))">
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.receive_other_objects"
+            :label="'Полученный по другим объектам, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+
+
+        <div v-if="interest_paid!==0&&interest_paid!==''" class="input-story-container">
+          <div class="calc-tax-deduc-new__block-subtitle small-grey">
+            <p>За проценты по ипотеке</p>
+          </div>
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.for_mortgage_interest"
+            :label="'Полученный по этому объекту, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+
+      </div>
+      <div class="calculator__row small-margin">
+        <div class="calc-tax-deduc-new__block-subtitle small-grey">
+          <p>Другие вычеты. Например, на лечение или обучение</p>
+        </div>
+        <div class="calc-tax-deduc-new__row-grid-auto-column" v-if="visibleOtherDeductions.length > 0">
+          <div
+            v-for="(item, index) in visibleOtherDeductions"
+            :key="item.id"
+            class="input-story-container"
+          >
+            <DsInput
+              class="height-56"
+              v-model="item.value"
+              :label="'Другие вычеты за ' + getDisplayYear(index) + ' год, ₽'"
+              preset="amount"
+              labelPosition="inside"
+              :unit="''"
+              :maxlength="100"
+              :autocomplete="'off'"
+            />
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+<script>
+import {sandToStoreAmountFieldObject} from '../mixin/sandToStoreAmountFieldObject';
+export default {
+  name: 'component-income-man',
+  mixins: [sandToStoreAmountFieldObject('ActionInputPreviousPaymentsMan', 'previousPaymentsMan')],
+
+methods: {
+    getDisplayYear(index) {
+      const totalItems = this.visibleBlockIncomePeriod.length;
+      // Формула: последний год в исходном массиве минус текущий index
+      return this.data_year + (totalItems - 1 - index);
+    },
+
+    //метод для получения текущей Максимальной суммы вычета за недвижимость, которая приходит от бэк
+    getMaxAmountEstate (year, limits){
+      if (!year || !limits || !Array.isArray(limits)) return 0;
+
+      const numericYear = Number(year);
+
+      const rule = limits.find((item) => {
+        const start = Number(item.begin);
+        // Если end пустой, null или undefined, считаем его бесконечностью
+        const end = item.end === "" || item.end === null || item.end === undefined
+          ? Infinity
+          : Number(item.end);
+
+        return numericYear >= start && numericYear <= end;
+      });
+
+      return rule ? Number(rule.maxAmount) : 0;
+    }
+  },
+  computed: {
+    apartment_price() {
+      return store.getters.APARTMENTPRICE;
+    },
+    funds_used() {
+      return store.getters.FUNDSUSED;
+    },
+    check_calculate_together() {
+      return store.getters.CHECKCALCULATETOGETHER;
+    },
+    max_deduction_amount_estate() {
+      return store.getters.MAXDEDUCTIONAMOUNTESTATE;
+    },
+    data_year() {
+      return store.getters.DATAYEAR;
+    },
+
+    //текущая Максимальная сумма вычета за недвижимость, которая приходит от бэк
+    currentAmountEstate(){
+      return this.getMaxAmountEstate(this.data_year, this.max_deduction_amount_estate);
+    },
+
+interest_paid() {
+      return store.getters.INTERESTPAID
+    },
+
+
+    array_all_income_period() {
+      return store.getters.ARRAYALLINCOMEPERIODMAN;
+    },
+    visibleBlockIncomePeriod() {
+      const activeIndex = this.array_all_income_period.findIndex(tab => tab.isActive === true);
+      if (activeIndex === -1) return [];
+      return this.array_all_income_period.slice(0, activeIndex + 1);
+    },
+    visibleBlockIncomePeriodReversed() {
+      // slice() создаёт копию, чтобы не мутировать исходный массив
+      return this.visibleBlockIncomePeriod.slice().reverse();
+    },
+    visibleOtherDeductions() {
+      const visibleYearsCount = this.visibleBlockIncomePeriodReversed.length;
+      return (this.previousPayments.otherDeductions || []).slice(0, visibleYearsCount);
+    },
+},
+watch: {
+    // 1. Реагирует на изменения в Store (клик по табу или загрузка)
+    array_all_income_period: {
+      handler() {
+        this.skipNextWatch = true;
+        this.isSanitizing = true;
+
+        this.$nextTick(() => {
+          const fields = {};
+          this.array_all_income_period.forEach(tab => {
+            fields[tab.modelInput] = tab.value ? Number(tab.value).toLocaleString('ru-RU') : '';
+
+            if (tab.additionalCoefficient) {
+              const baseKey = tab.additionalCoefficient.modelInput;
+              fields[baseKey + '_district'] = tab.additionalCoefficient.districtCoefficient.value || '';
+              fields[baseKey + '_northern'] = tab.additionalCoefficient.northernAllowance.value || '';
+            }
+          });
+
+          this.fieldsIncome = fields;
+
+          this.$nextTick(() => {
+            this.skipNextWatch = false;
+            this.isSanitizing = false;
+            this.isInitialized = true;
+          });
+        });
+      },
+      deep: true
+    },
+}
+
+Ограничения:
+Для Поля ввода "Полученный по этому и другим объектам, ₽"
+Максимальное значение = значению Максимальной суммы вычета за недвижимость на год, указанный в поле "Год регистрации права собственности". 
+Максимальной суммы вычета за недвижимость на год - это currentAmountEstate
+
+Для Поля ввода "Полученный по этому объекту, ₽ 
+Максимальное значение = значению (Стоимость недвижимости - Сумма использованных средств гос. поддержки), но не более Максимальной суммы вычета за недвижимость на год, указанный в поле "Год регистрации права собственности".  
+Стоимость недвижимости - apartment_price() {
+      return store.getters.APARTMENTPRICE;
+    },
+Сумма использованных средств гос. поддержки - funds_used() {
+      return store.getters.FUNDSUSED;
+    },
+
+Для Поля ввода "Полученный по другим объектам, ₽
+Максимальное значение = значению Максимальной суммы вычета за недвижимость на год, указанный в поле "Год регистрации права собственности".
+Максимальной суммы вычета за недвижимость на год - это currentAmountEstate
+
+Для поля - За проценты по ипотеке
+Максимальное значение не может быть больше значения, указанного в поле "Сумма уплаченных процентов по ипотеке, ₽"
+
+Сумма уплаченных процентов по ипотеке, ₽ - это interest_paid() {
+      return store.getters.INTERESTPAID
+    },
+
+Эти поля формируются из store из объекта
+previousPaymentsMan:{
+      receive_this_and_other_objects: 0, //то же что равно 0,
+      receive_this_objects : 0,
+      receive_other_objects: 0, //то же что равно 0,
+      for_mortgage_interest: 0, //то же что равно 0,
+      otherDeductions: [
+        { id: 'od_1', modelInput: 'other_deduction_1', value: 0 },
+        { id: 'od_2', modelInput: 'other_deduction_2', value: 0 },
+        { id: 'od_3', modelInput: 'other_deduction_3', value: 0 }
+      ]
+
+    },
+
+Сейчас миксин sandToStoreAmountFieldObject, который нужно заменить выглядит так
+/* eslint-disable */
+import store from "../store";
+import { debounce } from "../../../modules/debounce";
+
+export function sandToStoreAmountFieldObject(actionName, computedPropName) {
+  return {
+    data() {
+      return {
+        previousPayments: {
+          receive_this_and_other_objects: '',
+          receive_this_objects: '',
+          for_mortgage_interest: '',
+          receive_other_objects: '',
+          otherDeductions: [] //  Добавляем массив в локальное состояние
+        },
+        isInitialized: false,
+        skipNextWatch: true,
+      };
+    },
+
+    created() {
+      this.debouncedIncomeUpdatepreviousPayments = debounce((newFields) => {
+        if (this.skipNextWatch || !this.isInitialized) return;
+
+        //  Вспомогательная функция для единой очистки значений
+        const cleanValue = (val) => {
+          const cleanStr = String(val).replace(/\s/g, '');
+          return cleanStr === '' ? '' : (isNaN(parseFloat(cleanStr)) ? cleanStr : parseFloat(cleanStr));
         };
+
+        const cleanedPayments = {
+          // Плоские поля
+          receive_this_and_other_objects: cleanValue(newFields.receive_this_and_other_objects),
+          receive_this_objects: cleanValue(newFields.receive_this_objects),
+          for_mortgage_interest: cleanValue(newFields.for_mortgage_interest),
+          receive_other_objects: cleanValue(newFields.receive_other_objects),
+
+          //  Массив объектов: сохраняем id и modelInput, очищаем только value
+          otherDeductions: (newFields.otherDeductions || []).map(item => ({
+            id: item.id,
+            modelInput: item.modelInput,
+            value: cleanValue(item.value)
+          }))
+        };
+
+        store.dispatch('ActionShowLoader', true);
+        store.dispatch(actionName, cleanedPayments)
+          .finally(() => {
+            store.dispatch('ActionShowLoader', false);
+          });
+      }, 500);
+    },
+
+    mounted() {
+      this.skipNextWatch = true;
+      this.$nextTick(() => {
+        const storeData = this[computedPropName] || {};
+
+        // Вспомогательная функция для начального форматирования
+        const formatInitial = (val) => {
+          if (val === 0 || val === '' || val === null || val === undefined) return '';
+          return val;
+        };
+
+        // 1. Инициализируем плоские поля
+        this.previousPayments.receive_this_and_other_objects = formatInitial(storeData.receive_this_and_other_objects);
+        this.previousPayments.receive_this_objects = formatInitial(storeData.receive_this_objects);
+        this.previousPayments.for_mortgage_interest = formatInitial(storeData.for_mortgage_interest);
+        this.previousPayments.receive_other_objects = formatInitial(storeData.receive_other_objects);
+
+        // 2. Инициализируем массив вычетов по годам
+        this.previousPayments.otherDeductions = (storeData.otherDeductions || []).map(item => ({
+          ...item,
+          value: formatInitial(item.value)
+        }));
+
+        this.$nextTick(() => {
+          this.skipNextWatch = false;
+          this.isInitialized = true;
+        });
+      });
+    },
+
+    watch: {
+      previousPayments: {
+        handler(newFields) {
+          if (this.skipNextWatch || !this.isInitialized) return;
+          this.debouncedIncomeUpdatepreviousPayments(newFields);
+        },
+        deep: true,
+        immediate: false
       }
-      
-      // Обновляем значения (на всякий случай обновляем и id/modelInput, если бэкенд их вдруг пришлёт)
-      if (incomingItem.value !== undefined) {
-        statePayments.otherDeductions[index].value = incomingItem.value;
+    },
+
+    beforeUnmount() {
+      if (this.debouncedIncomeUpdatepreviousPayments) {
+        this.debouncedIncomeUpdatepreviousPayments.cancel();
       }
-      if (incomingItem.id) {
-        statePayments.otherDeductions[index].id = incomingItem.id;
-      }
-      if (incomingItem.modelInput) {
-        statePayments.otherDeductions[index].modelInput = incomingItem.modelInput;
-      }
-    });
-  }
+    }
+  };
 }
 
------------------
-
-mutationAnswers(state, received_perem) {
-  // 1. Базовые поля
-  if (received_perem.dataYear !== null && received_perem.dataYear !== undefined) {
-    state.data_year = received_perem.dataYear;
-  }
-  if (received_perem.calculateTogether !== null && received_perem.calculateTogether !== undefined) {
-    state.check_calculate_together = received_perem.calculateTogether;
-  }
-  if (received_perem.apartmentPrice !== null && received_perem.apartmentPrice !== undefined) {
-    state.apartment_price = received_perem.apartmentPrice;
-  }
-  if (received_perem.interestPaid !== null && received_perem.interestPaid !== undefined) {
-    state.interest_paid = received_perem.interestPaid;
-  }
-  if (received_perem.fundsUsed !== null && received_perem.fundsUsed !== undefined) {
-    state.funds_used = received_perem.fundsUsed;
-  }
-  if (received_perem.coefficientMan !== null && received_perem.coefficientMan !== undefined) {
-    state.check_district_coefficient_man = received_perem.coefficientMan;
-  }
-  if (received_perem.coefficientWife !== null && received_perem.coefficientWife !== undefined) {
-    state.check_district_coefficient_wife = received_perem.coefficientWife;
-  }
-
- 
-  if (received_perem.previousPaymentsMan) {
-    mergePreviousPayments(state.previousPaymentsMan, received_perem.previousPaymentsMan);
-  }
-
- 
-  if (received_perem.previousPaymentsWife) {
-    mergePreviousPayments(state.previousPaymentsWife, received_perem.previousPaymentsWife);
-  }
-
-  // 4. Динамическое обновление доходов с помощью нашей функции!
-  updateIncomeArrayFromAnswers(state.array_all_income_period_man, received_perem.incomeMan);
-  updateIncomeArrayFromAnswers(state.array_all_income_period_wife, received_perem.incomeWife);
-}
