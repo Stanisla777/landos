@@ -1,78 +1,88 @@
-data-answers='{"dataYear":2020,"calculateTogether":true,"apartmentPrice":5000000,"interestPaid":5000000,
-                 "fundsUsed":45694,"coefficientMan":true,"coefficientWife":true,
-                 "incomeMan":[{"isActive":false,"isShow":true,"value":1000000,"additionalCoefficient":
-                 {"districtCoefficient":"1.45","northernAllowance" : 20.8}},
-                 {"isActive":false,"isShow":true,"value":50000,"additionalCoefficient":
-                 {"districtCoefficient":"1.98","northernAllowance" : 10}},
-                 {"isActive":true,"isShow":true,"value":50000,"additionalCoefficient":
-                 {"districtCoefficient":"1.15","northernAllowance" : 10}}],
-                 "incomeWife":[{"isActive":false,"isShow":true,"value":1000000,"additionalCoefficient":
-                 {"districtCoefficient":"0.8","northernAllowance" : 60}},
-                 {"isActive":false,"isShow":true,"value":50000,"additionalCoefficient":
-                 {"districtCoefficient":"0.7","northernAllowance" : 40}},
-                 {"isActive":true,"isShow":true,"value":50000,"additionalCoefficient":
-                 {"districtCoefficient":"0.9","northernAllowance" : 50}}],
-                 "previousPaymentsMan" : {"receive_this_and_other_objects":1000,"receive_this_objects":30000, "receive_other_objects":5000, "for_mortgage_interest":20000, "otherDeductions": [{ "id": "od_1", "modelInput": "other_deduction_1", "value": 0 },{ "id": "od_2", "modelInput": "other_deduction_2", "value": 0 },{ "id": "od_3", "modelInput": "other_deduction_3", "value": 0 }]},
-                 }'
-"other_deduction_1", "value": 0 },{ "id": "od_2", "modelInput": "other_deduction_2", "value": 0 },{ "id": "od_3", "modelInput": "other_deduction_3", "value": 0 }]},
+/**
+ * Безопасно объединяет пришедшие данные предыдущих выплат с состоянием Store
+ * @param {Object} statePayments - объект из state (например, state.previousPaymentsMan)
+ * @param {Object} incomingPayments - объект, пришедший из data-answers
+ */
+function mergePreviousPayments(statePayments, incomingPayments) {
+  if (!incomingPayments) return;
 
-Ошибка парсинга answers: SyntaxError: Expected double-quoted property name in JSON at position 1590 (line 16 column 18) (at VM1897:16:18)
+  // 1. Обновляем плоские поля (проверяем !== undefined, чтобы разрешить установку в 0 или '')
+  if (incomingPayments.receive_this_and_other_objects !== undefined) {
+    statePayments.receive_this_and_other_objects = incomingPayments.receive_this_and_other_objects;
+  }
+  if (incomingPayments.receive_this_objects !== undefined) {
+    statePayments.receive_this_objects = incomingPayments.receive_this_objects;
+  }
+  if (incomingPayments.receive_other_objects !== undefined) {
+    statePayments.receive_other_objects = incomingPayments.receive_other_objects;
+  }
+  if (incomingPayments.for_mortgage_interest !== undefined) {
+    statePayments.for_mortgage_interest = incomingPayments.for_mortgage_interest;
+  }
+
+  // 2. Безопасно обновляем массив otherDeductions
+  if (incomingPayments.otherDeductions && Array.isArray(incomingPayments.otherDeductions)) {
+    incomingPayments.otherDeductions.forEach((incomingItem, index) => {
+      // Если в стейте ещё нет элемента на этом индексе, создаём его с дефолтной структурой
+      if (!statePayments.otherDeductions[index]) {
+        statePayments.otherDeductions[index] = { 
+          id: incomingItem.id || `od_${index + 1}`, 
+          modelInput: incomingItem.modelInput || `other_deduction_${index + 1}`, 
+          value: 0 
+        };
+      }
+      
+      // Обновляем значения (на всякий случай обновляем и id/modelInput, если бэкенд их вдруг пришлёт)
+      if (incomingItem.value !== undefined) {
+        statePayments.otherDeductions[index].value = incomingItem.value;
+      }
+      if (incomingItem.id) {
+        statePayments.otherDeductions[index].id = incomingItem.id;
+      }
+      if (incomingItem.modelInput) {
+        statePayments.otherDeductions[index].modelInput = incomingItem.modelInput;
+      }
+    });
+  }
+}
+
+-----------------
 
 mutationAnswers(state, received_perem) {
-      // 1. Базовые поля
-      if (received_perem.dataYear!==null) {
-        state.data_year = received_perem.dataYear;
-      }
-      if (received_perem.calculateTogether!==null) {
-        state.check_calculate_together = received_perem.calculateTogether;
+  // 1. Базовые поля
+  if (received_perem.dataYear !== null && received_perem.dataYear !== undefined) {
+    state.data_year = received_perem.dataYear;
+  }
+  if (received_perem.calculateTogether !== null && received_perem.calculateTogether !== undefined) {
+    state.check_calculate_together = received_perem.calculateTogether;
+  }
+  if (received_perem.apartmentPrice !== null && received_perem.apartmentPrice !== undefined) {
+    state.apartment_price = received_perem.apartmentPrice;
+  }
+  if (received_perem.interestPaid !== null && received_perem.interestPaid !== undefined) {
+    state.interest_paid = received_perem.interestPaid;
+  }
+  if (received_perem.fundsUsed !== null && received_perem.fundsUsed !== undefined) {
+    state.funds_used = received_perem.fundsUsed;
+  }
+  if (received_perem.coefficientMan !== null && received_perem.coefficientMan !== undefined) {
+    state.check_district_coefficient_man = received_perem.coefficientMan;
+  }
+  if (received_perem.coefficientWife !== null && received_perem.coefficientWife !== undefined) {
+    state.check_district_coefficient_wife = received_perem.coefficientWife;
+  }
 
-      }
-      if (received_perem.apartmentPrice!==null) {
-        state.apartment_price = received_perem.apartmentPrice;
-      }
-      if (received_perem.interestPaid!==null) {
-        state.interest_paid = received_perem.interestPaid;
-      }
-      if (received_perem.fundsUsed!==null) {
-        state.funds_used = received_perem.fundsUsed;
-      }
-      if (received_perem.coefficientMan!==null) {
-        state.check_district_coefficient_man = received_perem.coefficientMan;
-      }
-      if (received_perem.coefficientWife!==null) {
-        state.check_district_coefficient_wife = received_perem.coefficientWife;
-      }
+ 
+  if (received_perem.previousPaymentsMan) {
+    mergePreviousPayments(state.previousPaymentsMan, received_perem.previousPaymentsMan);
+  }
 
-      // 2. Предыдущие вычеты (мужчина)
-      if (received_perem.previousPaymentsMan) {
-        state.previousPaymentsMan = {
-          ...state.previousPaymentsMan,
-          ...received_perem.previousPaymentsMan
-        };
-      }
+ 
+  if (received_perem.previousPaymentsWife) {
+    mergePreviousPayments(state.previousPaymentsWife, received_perem.previousPaymentsWife);
+  }
 
-      // 3. Предыдущие вычеты (женщина)
-      if (received_perem.previousPaymentsWife) {
-        state.previousPaymentsWife = {
-          ...state.previousPaymentsWife,
-          ...received_perem.previousPaymentsWife
-        };
-      }
-
-      // 4. Динамическое обновление доходов с помощью нашей функции!
-      updateIncomeArrayFromAnswers(state.array_all_income_period_man, received_perem.incomeMan);
-      updateIncomeArrayFromAnswers(state.array_all_income_period_wife, received_perem.incomeWife);
-    },
-
-previousPaymentsMan:{
-      receive_this_and_other_objects: 0, //то же что равно 0,
-      receive_this_objects : 0,
-      receive_other_objects: 0, //то же что равно 0,
-      for_mortgage_interest: 0, //то же что равно 0,
-      otherDeductions: [
-        { id: 'od_1', modelInput: 'other_deduction_1', value: 0 },
-        { id: 'od_2', modelInput: 'other_deduction_2', value: 0 },
-        { id: 'od_3', modelInput: 'other_deduction_3', value: 0 }
-      ]
-
-    },
+  // 4. Динамическое обновление доходов с помощью нашей функции!
+  updateIncomeArrayFromAnswers(state.array_all_income_period_man, received_perem.incomeMan);
+  updateIncomeArrayFromAnswers(state.array_all_income_period_wife, received_perem.incomeWife);
+}
