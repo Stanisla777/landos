@@ -124,13 +124,14 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
           const activeClean = String(target.value).replace(/\s/g, '');
           let correctedValueForActiveInput = null;
 
-          // 🔥 ИСПРАВЛЕНИЕ: Сравниваем с НОВЫМ значением (newFields), а не со старым!
-          // Потому что в момент ввода превышающей цифры, activeClean равен newClean.
-          
           const flatKeys = ['receive_this_and_other_objects', 'receive_this_objects', 'receive_other_objects', 'for_mortgage_interest'];
           for (const key of flatKeys) {
             const newClean = String(newFields[key]).replace(/\s/g, '');
-            if (activeClean === newClean && correctedFields[key] !== newFields[key]) {
+            const correctedClean = String(correctedFields[key]).replace(/\s/g, '');
+            
+            // 🔥 ИСПРАВЛЕНИЕ: Проверяем совпадение И с новым значением (которое ввёл пользователь), 
+            // И с уже исправленным значением (которое Vue мог успеть отрисовать в DOM до nextTick).
+            if ((activeClean === newClean || activeClean === correctedClean) && correctedFields[key] !== newFields[key]) {
               correctedValueForActiveInput = correctedFields[key];
               break;
             }
@@ -139,7 +140,9 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
           if (!correctedValueForActiveInput && Array.isArray(newFields.otherDeductions)) {
             for (let i = 0; i < newFields.otherDeductions.length; i++) {
               const newClean = String(newFields.otherDeductions[i].value).replace(/\s/g, '');
-              if (activeClean === newClean && correctedFields.otherDeductions[i].value !== newFields.otherDeductions[i].value) {
+              const correctedClean = String(correctedFields.otherDeductions[i].value).replace(/\s/g, '');
+              
+              if ((activeClean === newClean || activeClean === correctedClean) && correctedFields.otherDeductions[i].value !== newFields.otherDeductions[i].value) {
                 correctedValueForActiveInput = correctedFields.otherDeductions[i].value;
                 break;
               }
@@ -178,7 +181,7 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
     { deep: true }
   );
 
-  // 5. Следим за изменением самих лимитов
+  // 5. Следим за изменением самих лимитов (например, смена года)
   watch(
     limitsComputed,
     () => {
