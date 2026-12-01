@@ -1,31 +1,48 @@
-mutationTabTimeMan(state, received_perem) {
-  const targetId = String(received_perem);
-  const activeIndex = state.array_all_income_period_man.findIndex(
-    item => String(item.id) === targetId
-  );
+//что-то изменилось в input период за сколько хотят вернуть налог мужа
+    mutationInputIncomeMan(state, received_perem) {
+      // received_perem выглядит так: { field_1: '50000', field_coefficient_1_district: '1.5', ... }
 
-  state.array_all_income_period_man.forEach((item, index) => {
-    if (index === activeIndex) {
-      item.isActive = true;
-    } else {
-      item.isActive = false;
+      Object.keys(received_perem).forEach(key => {
+        const newValue = received_perem[key];
 
-      // ГЛАВНОЕ: если год идет ПОСЛЕ выбранного, очищаем ВСЮ сущность целиком
-      if (index > activeIndex) {
-        // 1. Очищаем основной доход
-        item.value = '';
+        // Ищем нужный год в массиве
+        state.array_all_income_period_man.forEach(item => {
+          // Вариант А: это основной доход
+          if (item.modelInput === key) {
+            item.value = newValue;
+          }
+          // районный коэффициент
+          else if (item.additionalCoefficient && (item.additionalCoefficient.modelInput + '_district') === key) {
+            item.additionalCoefficient.districtCoefficient.value = newValue;
+          }
+          // это северная надбавка
+          else if (item.additionalCoefficient && (item.additionalCoefficient.modelInput + '_northern') === key) {
+            item.additionalCoefficient.northernAllowance.value = newValue;
+          }
+        });
+      });
+    },
+    //что-то изменилось в input период за сколько хотят вернуть налог жены
+    mutationInputIncomeWife(state, received_perem) {
+      // received_perem выглядит так: { field_1: '50000', field_coefficient_1_district: '1.5', ... }
 
-        // 2. Очищаем коэффициенты (присваиваем пустой массив [], так как компонент ожидает массив объектов)
-        if (item.additionalCoefficient) {
-          item.additionalCoefficient.districtCoefficient.value = [];
-          item.additionalCoefficient.northernAllowance.value = [];
-        }
+      Object.keys(received_perem).forEach(key => {
+        const newValue = received_perem[key];
 
-        // ⭐ 3. НОВОЕ: Очищаем значение вычета за этот конкретный год
-        if (state.previousPaymentsMan.otherDeductions && state.previousPaymentsMan.otherDeductions[index]) {
-          state.previousPaymentsMan.otherDeductions[index].value = '';
-        }
-      }
-    }
-  });
-}
+        // Ищем нужный год в массиве
+        state.array_all_income_period_wife.forEach(item => {
+          // Вариант А: это основной доход
+          if (item.modelInput === key) {
+            item.value = newValue;
+          }
+          // Вариант Б: это районный коэффициент
+          else if (item.additionalCoefficient && (item.additionalCoefficient.modelInput + '_district') === key) {
+            item.additionalCoefficient.districtCoefficient.value = newValue;
+          }
+          // Вариант В: это северная надбавка
+          else if (item.additionalCoefficient && (item.additionalCoefficient.modelInput + '_northern') === key) {
+            item.additionalCoefficient.northernAllowance.value = newValue;
+          }
+        });
+      });
+    },
