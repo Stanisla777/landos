@@ -1,338 +1,177 @@
-Предыдущие вычеты:
-previousPaymentsMan:{
-      receive_this_and_other_objects: 0, //то же что равно 0,
-      receive_this_objects : 0,
-      receive_other_objects: 0, //то же что равно 0,
-      for_mortgage_interest: 0, //то же что равно 0,
-      otherDeductions: [
-        { id: 'od_1', modelInput: 'other_deduction_1', value: 0,year:new Date().getFullYear() - 1, },
-        { id: 'od_2', modelInput: 'other_deduction_2', value: 0 ,year:new Date().getFullYear() - 2,},
-        { id: 'od_3', modelInput: 'other_deduction_3', value: 0, year:new Date().getFullYear() - 3, }
-      ]
-
-    },
-
-Полностью метод:
 mutationCalculateResult(state) {
-if (!state.check_calculate_together) {
-        // 1.СТОИМОСТЬ НЕДВИЖИМОСТИ ПОСЛЕ ИСПОЛЬЗОВАНИЯ СРЕДСТВ ГОСПОДДЕРЖКИ
-        let cost_estate_after_using_funds = state.apartment_price - state.funds_used;
+  if (!state.check_calculate_together) {
+    // --- ШАГ 1-3: Базовые доступные суммы вычетов ---
+    const cost_estate_after_using_funds = state.apartment_price - state.funds_used;
+    
+    let available_amount_property_deduction = 0;
+    if (cost_estate_after_using_funds >= state.max_deduction_estate) {
+      available_amount_property_deduction = state.max_deduction_estate - state.previousPaymentsMan.receive_this_and_other_objects;
+    } else {
+      available_amount_property_deduction = Math.min(
+        cost_estate_after_using_funds,
+        state.max_deduction_estate - state.previousPaymentsMan.receive_other_objects
+      ) - state.previousPaymentsMan.receive_this_objects;
+    }
 
-        // 2. ОПРЕДЕЛЯЕМ ДОСТУПНУЮ СУММУ ВЫЧЕТА ЗА НЕДВИЖИМОСТЬ ДЛЯ ПОЛЬЗОВАТЕЛЯ
-        let available_amount_property_deduction=0; //доступная сумма вычета за недвижимость для пользователя (возможно нужно перенести в state)
+    let available_amount_mortgage_interest = 0;
+    if (state.interest_paid > 0) {
+      available_amount_mortgage_interest = state.interest_paid - state.previousPaymentsMan.for_mortgage_interest;
+    }
 
-        //Если Стоимость недвижимости после использования средств господдержки больше или равна Максимальной сумме вычета за недвижимость
-        if (cost_estate_after_using_funds >= state.max_deduction_estate) {
-          available_amount_property_deduction = state.max_deduction_estate - state.previousPaymentsMan.receive_this_and_other_objects
-        }
-
-        //Если Стоимость недвижимости после использования средств господдержки меньше Максимальной суммы вычета за недвижимость
-        else {
-          available_amount_property_deduction = Math.min(cost_estate_after_using_funds,state.max_deduction_estate - state.previousPaymentsMan.receive_other_objects) - state.previousPaymentsMan.receive_this_objects
-        }
-
-
-        //3. ДОСТУПНАЯ СУММА ВЫЧЕТА ЗА ПРОЦЕНТЫ ПО ИПОТЕКЕ ДЛЯ ПОЛЬЗОВАТЕЛЯ (возможно нужно перенести в state)
-        let available_amount_mortgage_interest = 0 //возможно нужно перенести в state
-        if(state.interest_paid > 0 && state.interest_paid!=='' && state.interest_paid!==undefined) {
-          available_amount_mortgage_interest = state.interest_paid - state.previousPaymentsMan.for_mortgage_interest
-        }
-
-        //4.ДОХОД ПОЛЬЗОВАТЕЛЯ ЗА КАЖДЫЙ ГОД
-        //делаю из массива в state array_all_income_period_man массив вида [{year:2023,value:5000 * 12}]
-        // 1. Конфигурация налоговых сегментов (легко дополнять и менять)
-        const getTaxBrackets = (year) => {
-          if (year === 2023 || year === 2024) {
-            return [
-              { segmentNumber: 1, rate: 13, upperLimit: 5000000 },
-              { segmentNumber: 2, rate: 15, upperLimit: Infinity }
-            ];
-          } else {
-            // Для 2025 года и последующих
-            return [
-              { segmentNumber: 1, rate: 13, upperLimit: 2400000 },
-              { segmentNumber: 2, rate: 15, upperLimit: 5000000 },
-              { segmentNumber: 3, rate: 18, upperLimit: 20000000 },
-              { segmentNumber: 4, rate: 20, upperLimit: 50000000 },
-              { segmentNumber: 5, rate: 22, upperLimit: Infinity }
-            ];
-          }
-        };
-
-        // 2. Формируем массив годовых доходов
-        const array_income = state.array_all_income_period_man.map(item => {
-          const monthlyValue = Number(item.value) || 0; // Защита от null/undefined/пустой строки
-          return {
-            year: item.year,
-            value: monthlyValue * 12 // Годовой доход
-          };
-        });
-
-        console.log('Годовые доходы:', array_income);
-
-        // 3. Распределяем доход по сегментам
-        const array_segment = [];
-
-        array_income.forEach(item => {
-          const brackets = getTaxBrackets(item.year);
-          let remainingIncome = item.value; // Доход, который еще нужно распределить
-          let previousLimit = 0; // Нижняя граница текущего сегмента
-
-          for (const bracket of brackets) {
-            if (remainingIncome <= 0) break; // Если доход закончился, выходим из цикла
-
-            // Емкость текущего сегмента (например, для 2-го сегмента 2025 года: 5 000 000 - 2 400 000 = 2 600 000)
-            const segmentCapacity = bracket.upperLimit === Infinity
-              ? Infinity
-              : bracket.upperLimit - previousLimit;
-
-            // Сколько дохода попадает в этот сегмент (используем наш любимый Math.min!)
-            const incomeInThisSegment = Math.min(remainingIncome, segmentCapacity);
-
-            // Добавляем сегмент в итоговый массив
-            array_segment.push({
-              year: item.year,
-              segmentNumber: bracket.segmentNumber,
-              rate: bracket.rate,
-              incomeInSegment: incomeInThisSegment,
-              // Дополнительные поля для удобства отладки и будущих расчетов:
-              _segmentRange: `${previousLimit} - ${bracket.upperLimit === Infinity ? '∞' : bracket.upperLimit}`
-            });
-
-            // Уменьшаем оставшийся доход и сдвигаем нижнюю границу для следующего шага
-            remainingIncome -= incomeInThisSegment;
-            previousLimit = bracket.upperLimit;
-          }
-        });
-
-        console.log('Итоговые сегменты:', array_segment);
-
-        // Здесь можно сохранить array_segment в state, если нужно:
-        // state.calculatedSegments = array_segment;
-
-        console.log('state.previousPaymentsMan.otherDeductions');
-        console.log(state.previousPaymentsMan.otherDeductions);
-
-
+    // --- ШАГ 4: Формирование годовых сегментов дохода ---
+    const getTaxBrackets = (year) => {
+      if (year === 2023 || year === 2024) {
+        return [
+          { segmentNumber: 1, rate: 13, upperLimit: 5000000 },
+          { segmentNumber: 2, rate: 15, upperLimit: Infinity }
+        ];
+      } else {
+        return [
+          { segmentNumber: 1, rate: 13, upperLimit: 2400000 },
+          { segmentNumber: 2, rate: 15, upperLimit: 5000000 },
+          { segmentNumber: 3, rate: 18, upperLimit: 20000000 },
+          { segmentNumber: 4, rate: 20, upperLimit: 50000000 },
+          { segmentNumber: 5, rate: 22, upperLimit: Infinity }
+        ];
       }
-      //--------------Конец расчётам когда один супруг-------------------
-    },
-
-
-Входные данные: 
-
-Стоимость недвижимости: 6 000 000
-Год регистрации права собственности: 2023
-Сумма уплаченных процентов по ипотеке: 3 000 000
-Сумма использованных средств гос. поддержки: 1 000 000
-За сколько лет хотите вернуть налог: 3 года
-Среднемесячный доход в 2025 году:  250 000
-Среднемесячный доход в 2024 году:  420 000
-Среднемесячный доход в 2023 году:  80 000
-Предыдущие вычеты:
-Вычет за покупку недвижимости: 200 000
-Вычет за проценты по ипотеке: 1 800 000
-Другие вычеты в 2025 году: 110 000
-Другие вычеты в 2024 году: 400 000
-Другие вычеты в 2023 году: не заполнено
-
-Расчет:
-
-Определяем стоимость недвижимости после использования средств господдержки:
-
-Стоимость недвижимости после использования средств господдержки = 6 000 000 - 1000 000 = 5 000 000
-
-1. Если в блоке "Предыдущие вычеты" во всех полях блока полей "Другие вычеты. Например, на лечение и обучение" ничего не заполнено, перейти к шагу 8, если заполнено хотя бы в одном из полей:
-Отсортировать сегменты дохода за каждый год по убыванию процентной ставки (Для каждого года своя сортировка). 
-
-Это я сделал.
-
-Сортируем сегменты дохода за каждый год по убыванию процентной ставки:
-
-Доход за 2025 год:
-
-№ п/п сегмента Ставка Сумма дохода в сегменте
-За 2025 год
-1 15 600000
-2 13 2400000
-
-Доход за 2024 год
-1 | 15%  | 40000
-2  | 13%  | 5000000
-Доход за 2023 
-1  | 13  | 960000
-
-Далее
-Распределить сумму вычета, указанную в поле "Вычеты за ГГГГ, ₽" ("Другие вычеты. Например, на лечение и обучение") по сегментам дохода соответствующего года, начиная с первого сегмента. 
-
-Определить остаток суммы дохода для каждого года с учетом распределения на сегменты.
-
-Распределяем сумму вычета из полей "Другие вычеты" для каждого года по сегментам дохода: 
-
-Для 2025 года:
-
-Другие вычеты в 2025 году = 110 000
-
-№ п/п сегмента  Ставка |  Сумма дохода в сегменте Сумма вычета "Другие вычеты в 2025 году", которую можно использовать в сегменте  |  Остаток суммы дохода в сегменте, который можно использовать для имущественного вычета
-
-1	 | 15%  |	600000	|  110 000	|   600 000 - 110 000 = 490 000
-2  | 13%	| 2 400 000	 | -  | 	2 400 000
-
-Для 2024 года:
-
-Другие вычеты в 2024 году: 400 000
-№ п/п сегмента |  Ставка |  Сумма дохода в сегменте Сумма вычета "Другие вычеты в 2025 году", которую можно использовать в сегменте  |  Остаток суммы дохода в сегменте, который можно использовать для имущественного вычета
-1  |	15%  |	40 000  |	40 000 |	0
-2  |	13%  |	5 000 000  |	360 000  |	4 640 000
-
-Для 2023 года:
-
-Другие вычеты в 2023 году: не заполнено
-
-№ п/п сегмента |  Ставка |  Сумма дохода в сегменте Сумма вычета "Другие вычеты в 2025 году", которую можно использовать в сегменте  |  Остаток суммы дохода в сегменте, который можно использовать для имущественного вычета
-
-1  |	13%  |	960 000  |	-  |	960 000
-
-
-Далее написано
-
-Отсортировать сегменты дохода (или остатка дохода, который получился после выполнения шага 7 текущего алгоритма)  за все выпавшие по выбранным условиям года по убыванию процентной ставки (общая сортировка для всех годов). Если в каких-то сегментах ставки одинаковые, то сначала должны быть сегменты более раннего года. 
-
-Сортируем сегменты дохода за все года:
-№ п/п сегмента |  Ставка | Год | Сумма дохода в сегменте (или остаток после Других вычетов)
-1  |	15%  |	2024 |	0
-2  |	15%	 | 2025  |	490 000
-3  |	13%  |	2023  |	960 000
-4  |	13%  |	2024 |	4 640 000
-5  |	13% |	2025 |	2 400 000
-
-Далее написано
-Распределить сумму вычета за недвижимость (ВычН) и за процент по ипотеке (ВычИ), которую можно использовать для каждого сегмента дохода.
-
-При расчете необходимо сначала распределять сумму вычета за процент по ипотеке, затем за недвижимость.
-
-Определить остаток доступного вычета за проценты по ипотеке (ОстатокИ) = Остаток доступного вычета за проценты у последнего сегмента дохода.
-
-Определить остаток доступного вычета за недвижимость (ОстатокН) = Остаток доступного вычета за недвижимость у последнего сегмента дохода
-
-
-Распределяем сумму вычета за недвижимость ВычН=1 800 000  и за процент по ипотеке ВычИ= 1 200 000 , которую можно использовать для каждого сегмента дохода.
-№ п/п сегмента |  Ставка | Год | Сумма дохода в сегменте (или остаток после Других вычетов) |  Сумма вычета которую можно использовать за проценты в сегменте (Вис) | Сумма вычета которую можно использовать за недвижимость в сегменте (ВнС) | Остаток доступного вычета за недвижимость
-1 |	15% |	2024 |	0 |	0 |	0 |	1 200 000 - 0 = 1 200 000 |	1 800 000 - 0 =1 800 000 
-2 |	15% |	2025 |	490 000 |	490 000 |	0 |	1 200 000 - 490 000 = 710 000 |	1 800 000 - 0 =1 800 000 
-3 |	13% |	2023 |	960 000 |	710 000 |	250 000 |	710 000 - 710 000 = 0 |	1 800 000 - 250 000 = 1 550 000
-4 |	13% |	2024 |	4 640 000 |	0 |	1 550 000	0 |	1 550 000 - 1 550 000 = 0
-5 |	13% |	2025 |	2 400 000 |	0 |	0 |	0 |	0
-
-статок доступного вычета за проценты по ипотеке ОстатокИ = 0
-
-Остаток доступного вычета за недвижимость ОстатокН = 0
-
-Далее написано:
-Рассчитать Сумму возврата за процент по ипотеке в текущем году - ВозТекущИ
-
-Если поле Сумма уплаченных процентов по ипотеке не заполнено,  ВозТекущИ = 0.
-
-Если заполнено:
-
-ВозТекущИ = Сумма (ВиСn x СтавкаСn)
-
-ВиСn - Сумма вычета, которую можно использовать за проценты в сегменте n
-
-СтавкаСn – Процентная ставка в сегменте n
-Расчёт:
-Рассчитываем суммы возврата за проценты по ипотеке для каждого сегмента:
-
-Сумма возврата в сегменте 1 = 0 x 15% = 0
-
-Сумма возврата в сегменте 2 = 490 000 x 15% = 73 500
-
-Сумма возврата в сегменте 3 = 710 000 x 13% = 92 300
-
-Сумма возврата в сегменте 4 = 0 x 13% = 0
-
-Сумма возврата в сегменте 5 = 0 x 13% = 0
-
-Рассчитываем сумму возврата за процент по ипотеке в текущем году:
-
-ВозТекущИ=0+73 500+92 300+0+0=165 800
-
-Потом написано
-Рассчитать Максимальную сумму возврата за процент по ипотеке - ВозMaxИ
-
-Если поле Сумма уплаченных процентов по ипотеке не заполнено, ВозMaxИ = 0.
-
-Если заполнено:
-
-ВозMaxИ = ВозТекущИ + ОстатокИ x 13%
-
-ОстатокИ - Остаток доступного вычета за проценты у последнего сегмента дохода
-
-Получившееся значение отобразить в блоке с результатами расчетов в поле Максимальная сумма возврата для семьи. За проценты по ипотеке
-
-Рассчитываем максимальную сумму возврата за процент по ипотеке:
-
-ВозMaxИ= 165 800 + 0 x 13% = 165 800
-
-Далее:
-Рассчитать Сумму возврата за покупку недвижимости в текущем году - ВозТекущН
-
-ВозТекущН = Сумма (ВнСn x СтавкаСn)
-
-ВнСn - Сумма вычета, которую можно использовать за недвижимость в сегменте n
-
-СтавкаСn – Процентная ставка в сегменте n
-
-Рассчитываем суммы возврата за покупку недвижимости для каждого сегмента:
-
-Сумма возврата в сегменте 1 = 0 x 15% = 0
-
-Сумма возврата в сегменте 2 = 0 x 15% = 0
-
-Сумма возврата в сегменте 3 = 250 000 x 13% = 32 500
-
-Сумма возврата в сегменте 4 = 1 550 000 x 13% = 201 500
-
-Сумма возврата в сегменте 5 = 0 x 13% = 0
-
-Рассчитываем сумму возврата за покупку недвижимости в текущем году:
-
-ВозТекущН=0+0+32 500+201 500+0= 234 500
-
-Далее написано:
-Рассчитать Максимальную сумму возврата за покупку недвижимости - ВозMaxН
-
-ВозMaxН = ВозТекущН + ОстатокН x 13%
-
-ОстатокН - Остаток доступного вычета за недвижимость у последнего сегмента дохода
-
-Получившееся значение отобразить в блоке с результатами расчетов в поле Максимальная сумма возврата для семьи. За покупку недвижимости
-
-Рассчитываем Максимальную сумму возврата за покупку недвижимости:
-
-ВозMaxН= 234 500 + 0 x 13% =234 500
-
-Рассчитать Сумму возврата за покупку недвижимости и проценты по ипотеке в текущем году  - ВозТекущ
-
-ВозТекущ = ВозТекущИ + ВозТекущН
-
-Получившееся значение отобразить в блоке с результатами расчетов в поле "Можно вернуть в ГГГГ году”
-
-Рассчитываем Сумму возврата за покупку недвижимости и проценты по ипотеке в текущем году:
-
-ВозТекущ= 165 800 + 234 500 = 400 300
-
-Рассчитать Сумму возврата за покупку недвижимости и проценты по ипотеке в последующих годах  - ВозСлед
-
-ВозСлед = ОстатокИ x 13% + ОстатокН x 13%
-
-Получившееся значение отобразить в блоке с результатами расчетов в поле “[Можно вернуть] в последующих годах”
-Рассчитываем Сумму возврата за покупку недвижимости и проценты по ипотеке в последующих годах
-
-ВозСлед = 0 x 13% + 0 x 13% = 0
-
-
-
-
-
-
+    };
+
+    const array_income = state.array_all_income_period_man.map(item => ({
+      year: item.year,
+      value: (Number(item.value) || 0) * 12
+    }));
+
+    let allSegments = [];
+
+    array_income.forEach(item => {
+      if (item.value <= 0) return; // Пропускаем годы с нулевым доходом
+
+      const brackets = getTaxBrackets(item.year);
+      let remainingIncome = item.value;
+      let previousLimit = 0;
+
+      for (const bracket of brackets) {
+        if (remainingIncome <= 0) break;
+
+        const segmentCapacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - previousLimit;
+        const incomeInThisSegment = Math.min(remainingIncome, segmentCapacity);
+
+        allSegments.push({
+          year: item.year,
+          segmentNumber: bracket.segmentNumber,
+          rate: bracket.rate,
+          incomeInSegment: incomeInThisSegment,
+          incomeAfterOtherDed: incomeInThisSegment, // Пока равен исходному, будем уменьшать на шаге 6-7
+          otherDedUsed: 0, // Сколько "других вычетов" съел этот сегмент
+          vis: 0, // Сумма вычета за проценты в этом сегменте
+          vns: 0  // Сумма вычета за недвижимость в этом сегменте
+        });
+
+        remainingIncome -= incomeInThisSegment;
+        previousLimit = bracket.upperLimit;
+      }
+    });
+
+    // --- ШАГ 6-7: Распределение "Других вычетов" по сегментам внутри каждого года ---
+    // Сначала группируем сегменты по годам
+    const segmentsByYear = {};
+    allSegments.forEach(seg => {
+      if (!segmentsByYear[seg.year]) segmentsByYear[seg.year] = [];
+      segmentsByYear[seg.year].push(seg);
+    });
+
+    for (const yearStr in segmentsByYear) {
+      const year = Number(yearStr);
+      const yearSegments = segmentsByYear[year];
+
+      // Сортируем сегменты внутри года по убыванию ставки (ШАГ 6)
+      yearSegments.sort((a, b) => b.rate - a.rate);
+
+      // Находим сумму "Других вычетов" для этого года
+      const otherDedObj = state.previousPaymentsMan.otherDeductions.find(od => od.year === year);
+      let remainingOtherDed = Number(otherDedObj?.value) || 0;
+
+      // Распределяем по сегментам (ШАГ 7)
+      for (const seg of yearSegments) {
+        if (remainingOtherDed <= 0) {
+          seg.incomeAfterOtherDed = seg.incomeInSegment;
+          seg.otherDedUsed = 0;
+          continue;
+        }
+
+        const used = Math.min(seg.incomeInSegment, remainingOtherDed);
+        seg.otherDedUsed = used;
+        seg.incomeAfterOtherDed = seg.incomeInSegment - used;
+        remainingOtherDed -= used;
+      }
+    }
+
+    // --- ШАГ 8: Глобальная сортировка всех сегментов ---
+    // 1. По убыванию процентной ставки. 
+    // 2. Если ставки равны, сначала более ранний год (по возрастанию года).
+    allSegments.sort((a, b) => {
+      if (b.rate !== a.rate) {
+        return b.rate - a.rate;
+      }
+      return a.year - b.year;
+    });
+
+    // --- ШАГ 9: Распределение вычетов за недвижимость (ВнС) и проценты (ВиС) ---
+    let remMortgage = Math.max(0, available_amount_mortgage_interest);
+    let remProperty = Math.max(0, available_amount_property_deduction);
+
+    for (const seg of allSegments) {
+      let availableIncome = seg.incomeAfterOtherDed;
+
+      // Сначала распределяем вычет за проценты по ипотеке
+      const useForMortgage = Math.min(availableIncome, remMortgage);
+      seg.vis = useForMortgage;
+      remMortgage -= useForMortgage;
+      availableIncome -= useForMortgage;
+
+      // Затем распределяем вычет за недвижимость из остатка дохода в сегменте
+      const useForProperty = Math.min(availableIncome, remProperty);
+      seg.vns = useForProperty;
+      remProperty -= useForProperty;
+    }
+
+    // --- ШАГИ 10-15: Финальные расчёты сумм возврата ---
+    let vozTekushchI = 0; // Возврат за проценты в текущем году
+    let vozTekushchN = 0; // Возврат за недвижимость в текущем году
+
+    for (const seg of allSegments) {
+      vozTekushchI += seg.vis * (seg.rate / 100);
+      vozTekushchN += seg.vns * (seg.rate / 100);
+    }
+
+    // Округляем до целых чисел (копейки в налоговых вычетах обычно не указывают, но можно убрать Math.round если нужны копейки)
+    vozTekushchI = Math.round(vozTekushchI);
+    vozTekushchN = Math.round(vozTekushchN);
+
+    const vozMaxI = vozTekushchI + Math.round(remMortgage * 0.13);
+    const vozMaxN = vozTekushchN + Math.round(remProperty * 0.13);
+    
+    const vozTekushch = vozTekushchI + vozTekushchN;
+    const vozSled = Math.round(remMortgage * 0.13) + Math.round(remProperty * 0.13);
+
+    // --- СОХРАНЕНИЕ РЕЗУЛЬТАТОВ В STATE ---
+    // (Добавьте эти поля в ваш state, если их там ещё нет)
+    state.calculationResults = {
+      available_amount_property_deduction,
+      available_amount_mortgage_interest,
+      segments: allSegments, // Массив для отладки или вывода таблицей в UI
+      vozTekushchI,
+      vozMaxI,
+      vozTekushchN,
+      vozMaxN,
+      vozTekushch,
+      vozSled,
+      remMortgage,   // ОстатокИ
+      remProperty    // ОстатокН
+    };
+    
+    console.log('=== РАСЧЁТ ЗАВЕРШЁН ===');
+    console.log('Сегменты:', allSegments);
+    console.log('Итоги:', state.calculationResults);
+  }
+}
