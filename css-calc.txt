@@ -1,82 +1,71 @@
-array_all_income_period_man:[
-      {
-        "id": "1",
-        "text": "1 год",
-        "isActive": false,
-        "isShow":true,
-        //касается полей input
-        modelInput:'field_1',
-        year:new Date().getFullYear() - 3,
-        value:50000
-   },
- {
-        "id": "2",
-        "text": "2 года",
-        "isActive": false,
-        "isShow":true,
-        //касается полей input
-        modelInput: 'field_2',
-        year:new Date().getFullYear() - 2,
-        value:50000
- },
- {
-        //касается табов
-        "id": "3",
-        "text": "3 года",
-        "isActive": true,
-        "isShow":true,
-        //касается полей input
-        modelInput: 'field_3',
-        year:new Date().getFullYear() - 1,
-        value:50000
-  }
-]
-
-
 mutationCalculateResult(state) {
-//делаю из массива в state array_all_income_period_man массив вида [{year:2023,value:5000 * 12}]
-  let array_income = []
-        state.array_all_income_period_man.forEach((item, index) => {
-          let object = {};
-          object.year = item.year;
-          if (item.value===''|| item.value===undefined || item.value===null) {
-            object.value = 0;
-          }
-          else {
-            object.value = item.value * 12
-          }
-          array_income.push(object)
-        })
-        console.log('array_income');
-        console.log(array_income);
-        
+  // 1. Конфигурация налоговых сегментов (легко дополнять и менять)
+  const getTaxBrackets = (year) => {
+    if (year === 2023 || year === 2024) {
+      return [
+        { segmentNumber: 1, rate: 13, upperLimit: 5000000 },
+        { segmentNumber: 2, rate: 15, upperLimit: Infinity }
+      ];
+    } else {
+      // Для 2025 года и последующих
+      return [
+        { segmentNumber: 1, rate: 13, upperLimit: 2400000 },
+        { segmentNumber: 2, rate: 15, upperLimit: 5000000 },
+        { segmentNumber: 3, rate: 18, upperLimit: 20000000 },
+        { segmentNumber: 4, rate: 20, upperLimit: 50000000 },
+        { segmentNumber: 5, rate: 22, upperLimit: Infinity }
+      ];
+    }
+  };
 
-        let array_segvent = []
-        array_income.forEach((item, index) => {
-          let object = {};
-          if (item.year === 2025) {
-            if (item.value - 24000000 > 0) {
-              object.year = item.year
-              object['15'] = 2400000
-            }
-          }
-        })
+  // 2. Формируем массив годовых доходов
+  const array_income = state.array_all_income_period_man.map(item => {
+    const monthlyValue = Number(item.value) || 0; // Защита от null/undefined/пустой строки
+    return {
+      year: item.year,
+      value: monthlyValue * 12 // Годовой доход
+    };
+  });
+
+  console.log('Годовые доходы:', array_income);
+
+  // 3. Распределяем доход по сегментам
+  const array_segment = [];
+
+  array_income.forEach(item => {
+    const brackets = getTaxBrackets(item.year);
+    let remainingIncome = item.value; // Доход, который еще нужно распределить
+    let previousLimit = 0; // Нижняя граница текущего сегмента
+
+    for (const bracket of brackets) {
+      if (remainingIncome <= 0) break; // Если доход закончился, выходим из цикла
+
+      // Емкость текущего сегмента (например, для 2-го сегмента 2025 года: 5 000 000 - 2 400 000 = 2 600 000)
+      const segmentCapacity = bracket.upperLimit === Infinity 
+        ? Infinity 
+        : bracket.upperLimit - previousLimit;
+
+      // Сколько дохода попадает в этот сегмент (используем наш любимый Math.min!)
+      const incomeInThisSegment = Math.min(remainingIncome, segmentCapacity);
+
+      // Добавляем сегмент в итоговый массив
+      array_segment.push({
+        year: item.year,
+        segmentNumber: bracket.segmentNumber,
+        rate: bracket.rate,
+        incomeInSegment: incomeInThisSegment,
+        // Дополнительные поля для удобства отладки и будущих расчетов:
+        _segmentRange: `${previousLimit} - ${bracket.upperLimit === Infinity ? '∞' : bracket.upperLimit}`
+      });
+
+      // Уменьшаем оставшийся доход и сдвигаем нижнюю границу для следующего шага
+      remainingIncome -= incomeInThisSegment;
+      previousLimit = bracket.upperLimit;
+    }
+  });
+
+  console.log('Итоговые сегменты:', array_segment);
+  
+  // Здесь можно сохранить array_segment в state, если нужно:
+  // state.calculatedSegments = array_segment;
 }
-
--------------------
-Распределить доход пользователя за каждый год на сегменты по ставкам.
-
-Для 2023 и 2024 годов распределять доход следует в соответствии с таблицей:
-до 5 млн руб. включительно - 13%
-> 5 млн - 15%
-
-Для 2025 года и последующих лет распределять доход на сегменты по ставкам следует в соответствии с таблицей:
-до 2,4 млн руб. включительно - 13%
-> 2,4 млн и < 5 млн - 15%
-> 5 млн и < 20 млн - 18%
-> 20 млн и < 50 млн - 20%
-> 50 млн - 22%
-
-Должен получиться объект вида похожей на таблицу из тз
-№ сегмента:1 Ставка:15 Год:2025 Сумма дохода в сегменте:256999
-
