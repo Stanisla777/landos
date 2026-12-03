@@ -1,122 +1,83 @@
-mutationTabTimeMan(state, received_perem) {
-  const targetId = String(received_perem);
-  const count = targetId === 'null' || targetId === null ? 0 : parseInt(targetId);
-  const totalLength = state.array_all_income_period_man.length;
-  
-  // startIndex показывает, с какого индекса начинаются годы, данные которых НУЖНО очистить
-  const startIndex = totalLength - count;
+<template >
+  <div class="calculator__container-block">
+    <div class="_wrap ds-tabs__content" v-if="view==='man'">
+      <DsTab v-for="item in array_all_income_period_man"
+         :data-id="item.id"
+         :text="item.text"
+         :class="item.isActive ? '_active' : ''"
+             v-show="item.isShow && data_year !== new Date().getFullYear()"
+         @click="tabsClickMan"
+      />
+    </div>
+    <div class="_wrap ds-tabs__content" v-if="view==='wife'">
+      <DsTab v-for="item in array_all_income_period_wife"
+         :data-id="item.id"
+         :text="item.text"
+         :class="item.isActive ? '_active' : ''"
+             v-show="item.isShow && data_year !== new Date().getFullYear()"
+         @click="tabsClickWife"
+      />
+    </div>
 
-  state.array_all_income_period_man.forEach((item, index) => {
-    // 1. ⭐ ТОЛЬКО ОДИН таб может быть активным (тот, на который кликнули)
-    item.isActive = (String(item.id) === targetId);
 
-    // 2. Очищаем данные только для "старых" лет, которые не входят в выбранный период
-    if (index < startIndex) {
-      item.value = '';
-      
-      if (item.additionalCoefficient) {
-        item.additionalCoefficient.districtCoefficient.value = [];
-        item.additionalCoefficient.northernAllowance.value = [];
-      }
-      
-      if (state.previousPaymentsMan.otherDeductions && state.previousPaymentsMan.otherDeductions[index]) {
-        state.previousPaymentsMan.otherDeductions[index].value = '';
-      }
+
+
+
+  </div>
+</template>
+<script>
+import store from "../store";
+import { DsTab } from '@ringsites/ui-components'
+
+
+
+export default {
+  name: 'component-tabs-time-interval',
+  props:['view'],
+  mixins: [],
+  data(){
+    return {
+
     }
-  });
-},
+  },
+  methods:{
+    tabsClickMan(event) {
+      const element = event.currentTarget;
+      store.dispatch('ActionTabTimeMan',element.getAttribute('data-id'));
+    },
+    tabsClickWife(event) {
+      const element = event.currentTarget;
+      store.dispatch('ActionTabTimeWife',element.getAttribute('data-id'))
+    },
 
-mutationTabTimeWife(state, received_perem) {
-  const targetId = String(received_perem);
-  const count = targetId === 'null' || targetId === null ? 0 : parseInt(targetId);
-  const totalLength = state.array_all_income_period_wife.length;
-  const startIndex = totalLength - count;
 
-  state.array_all_income_period_wife.forEach((item, index) => {
-    item.isActive = (String(item.id) === targetId);
 
-    if (index < startIndex) {
-      item.value = '';
-      
-      if (item.additionalCoefficient) {
-        item.additionalCoefficient.districtCoefficient.value = [];
-        item.additionalCoefficient.northernAllowance.value = [];
-      }
-      
-      if (state.previousPaymentsWife.otherDeductions && state.previousPaymentsWife.otherDeductions[index]) {
-        state.previousPaymentsWife.otherDeductions[index].value = '';
-      }
+  },
+  mounted(){
+
+  },
+  computed:{
+    array_all_income_period_man(){
+      return store.getters.ARRAYALLINCOMEPERIODMAN
+    },
+    array_all_income_period_wife(){
+      return store.getters.ARRAYALLINCOMEPERIODWIFE
+    },
+    data_year() {
+      return store.getters.DATAYEAR
     }
-  });
-}
 
--------------------
-plugins: [
-  store => {
-    store.watch(
-      state => state.data_year,
-      (newYear) => {
-        const currentYear = new Date().getFullYear();
-        const diff = currentYear - newYear;
 
-        let targetId = null;
-        if (diff === 0) targetId = null;
-        else if (diff === 1) targetId = "1";
-        else if (diff === 2) targetId = "2";
-        else if (diff >= 3) targetId = "3";
-
-        const count = targetId === null ? 0 : parseInt(targetId);
-
-        const updateAndClear = (incomeArray, deductionsArray) => {
-          const totalLength = incomeArray.length;
-          const startIndex = totalLength - count;
-
-          incomeArray.forEach((item, index) => {
-            // Активен только конкретный таб, соответствующий targetId
-            item.isActive = (String(item.id) === String(targetId));
-
-            // Очищаем "старые" годы
-            if (index < startIndex) {
-              item.value = '';
-              if (item.additionalCoefficient) {
-                item.additionalCoefficient.districtCoefficient.value = [];
-                item.additionalCoefficient.northernAllowance.value = [];
-              }
-              if (deductionsArray && deductionsArray[index]) {
-                deductionsArray[index].value = '';
-              }
-            }
-          });
-        };
-
-        updateAndClear(store.state.array_all_income_period_man, store.state.previousPaymentsMan.otherDeductions);
-        updateAndClear(store.state.array_all_income_period_wife, store.state.previousPaymentsWife.otherDeductions);
-      },
-      { immediate: true }
-    );
-    // ... остальной код плагинов
-  }
-]
-
----------------
-computed: {
-  // ... ваши остальные computed
-
-  visibleBlockIncomePeriod() {
-    const activeIndex = this.array_all_income_period.findIndex(tab => tab.isActive === true);
-    
-    // Если activeIndex === -1, значит выбран текущий год, полей быть не должно
-    if (activeIndex === -1) return [];
-    const startIndex = this.array_all_income_period.length - 1 - activeIndex;
-    
-    return this.array_all_income_period.slice(startIndex);
+  },
+  watch:{
+  },
+  components: {
+    DsTab
   },
 
-  visibleBlockIncomePeriodReversed() {
-    return this.visibleBlockIncomePeriod.slice().reverse();
-  },
 
-  // ... остальные computed
-}
 
-v-show="item.isShow && data_year !== new Date().getFullYear()"
+};
+</script>
+<style scoped>
+</style>
