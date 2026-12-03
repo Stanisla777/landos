@@ -1,58 +1,53 @@
-plugins: [
-  store => {
-    // 1. Watch для смены года в календаре
-    store.watch(
+store.watch(
       state => state.data_year,
       (newYear) => {
         const currentYear = new Date().getFullYear();
         const diff = currentYear - newYear;
 
         let targetId = null;
-        if (diff === 0) targetId = null;
-        else if (diff === 1) targetId = "1";
-        else if (diff === 2) targetId = "2";
-        else if (diff >= 3) targetId = "3";
+        if (diff === 0) targetId = null;       // Текущий год (0 лет истории)
+        else if (diff === 1) targetId = "1";   // 1 год истории
+        else if (diff === 2) targetId = "2";   // 2 года истории
+        else if (diff >= 3) targetId = "3";    // 3 года истории
 
-        // Определяем количество активных лет (0, 1, 2 или 3)
-        const count = targetId === null ? 0 : parseInt(targetId);
-
-        // ⭐ УНИВЕРСАЛЬНАЯ ФУНКЦИЯ: обновляет табы и очищает старые данные
+        // ⭐ ИСПРАВЛЕННАЯ УНИВЕРСАЛЬНАЯ ФУНКЦИЯ
         const updateAndClear = (incomeArray, deductionsArray) => {
-          const totalLength = incomeArray.length;
-          // startIndex показывает, с какого индекса начинаются активные (самые новые) годы.
-          // Например, при длине 3 и count=2, startIndex = 1. Активными будут индексы 1 и 2.
-          const startIndex = totalLength - count;
+          // activeIndex: -1 (нет прошлых лет), 0 (1 год), 1 (2 года), 2 (3 года)
+          const activeIndex = targetId === null ? -1 : parseInt(targetId) - 1;
 
           incomeArray.forEach((item, index) => {
-            if (index >= startIndex) {
-              // Это год, который входит в выбранный период — активируем его
+            if (index === activeIndex) {
+              // Это выбранный год — делаем его активным
               item.isActive = true;
             } else {
-              // Это более старый год, который не входит в период — деактивируем и очищаем
+              // Это не выбранный год
               item.isActive = false;
-              item.value = '';
 
-              // Очищаем коэффициенты
-              if (item.additionalCoefficient) {
-                item.additionalCoefficient.districtCoefficient.value = [];
-                item.additionalCoefficient.northernAllowance.value = [];
-              }
-
-              // Очищаем дополнительные вычеты за этот конкретный год
-              if (deductionsArray && deductionsArray[index]) {
-                deductionsArray[index].value = '';
+              // ⭐ ГЛАВНОЕ: Очищаем данные ТОЛЬКО для тех лет, которые идут ПОСЛЕ выбранного периода
+              if (index > activeIndex) {
+                item.value = '';
+                
+                if (item.additionalCoefficient) {
+                  item.additionalCoefficient.districtCoefficient.value = [];
+                  item.additionalCoefficient.northernAllowance.value = [];
+                }
+                
+                // Очищаем дополнительные вычеты за этот год
+                if (deductionsArray && deductionsArray[index]) {
+                  deductionsArray[index].value = '';
+                }
               }
             }
           });
         };
 
-        // Применяем логику для мужа
+        // Применяем для мужа
         updateAndClear(
           store.state.array_all_income_period_man, 
           store.state.previousPaymentsMan.otherDeductions
         );
 
-        // Применяем логику для жены
+        // Применяем для жены
         updateAndClear(
           store.state.array_all_income_period_wife, 
           store.state.previousPaymentsWife.otherDeductions
@@ -61,6 +56,59 @@ plugins: [
       { immediate: true }
     );
 
-    // ... здесь должен идти ваш второй watch для mutationCalculateResult и остальные плагины
-  }
-]
+------
+
+// был выбран период за сколько хотят вернуть налог мужа
+mutationTabTimeMan(state, received_perem) {
+  const targetId = String(received_perem);
+  const activeIndex = targetId === 'null' || targetId === null ? -1 : parseInt(targetId) - 1;
+
+  state.array_all_income_period_man.forEach((item, index) => {
+    if (index === activeIndex) {
+      item.isActive = true;
+    } else {
+      item.isActive = false;
+      
+      // Очищаем данные ТОЛЬКО для тех лет, которые идут ПОСЛЕ выбранного периода
+      if (index > activeIndex) {
+        item.value = '';
+        
+        if (item.additionalCoefficient) {
+          item.additionalCoefficient.districtCoefficient.value = [];
+          item.additionalCoefficient.northernAllowance.value = [];
+        }
+        
+        if (state.previousPaymentsMan.otherDeductions && state.previousPaymentsMan.otherDeductions[index]) {
+          state.previousPaymentsMan.otherDeductions[index].value = '';
+        }
+      }
+    }
+  });
+},
+
+// был выбран период за сколько хотят вернуть налог жены
+mutationTabTimeWife(state, received_perem) {
+  const targetId = String(received_perem);
+  const activeIndex = targetId === 'null' || targetId === null ? -1 : parseInt(targetId) - 1;
+
+  state.array_all_income_period_wife.forEach((item, index) => {
+    if (index === activeIndex) {
+      item.isActive = true;
+    } else {
+      item.isActive = false;
+      
+      if (index > activeIndex) {
+        item.value = '';
+        
+        if (item.additionalCoefficient) {
+          item.additionalCoefficient.districtCoefficient.value = [];
+          item.additionalCoefficient.northernAllowance.value = [];
+        }
+        
+        if (state.previousPaymentsWife.otherDeductions && state.previousPaymentsWife.otherDeductions[index]) {
+          state.previousPaymentsWife.otherDeductions[index].value = '';
+        }
+      }
+    }
+  });
+}
