@@ -1,37 +1,66 @@
 plugins: [
-    store => {
-      // 1. Watch для смены года в календаре
-      store.watch(
-        state => state.data_year,
-        (newYear) => {
-          const currentYear = new Date().getFullYear();
-          const diff = currentYear - newYear;
+  store => {
+    // 1. Watch для смены года в календаре
+    store.watch(
+      state => state.data_year,
+      (newYear) => {
+        const currentYear = new Date().getFullYear();
+        const diff = currentYear - newYear;
 
-          let targetId = null;
-          if (diff === 0) targetId = null;
-          else if (diff === 1) targetId = "1";
-          else if (diff === 2) targetId = "2";
-          else if (diff >= 3) targetId = "3";
+        let targetId = null;
+        if (diff === 0) targetId = null;
+        else if (diff === 1) targetId = "1";
+        else if (diff === 2) targetId = "2";
+        else if (diff >= 3) targetId = "3";
 
-          // Вызываем вашу существующую функцию для обновления табов и очистки доходов/коэффициентов
-          updateIncomePeriodArray(store.state.array_all_income_period_man, targetId);
-          updateIncomePeriodArray(store.state.array_all_income_period_wife, targetId);
+        // Определяем количество активных лет (0, 1, 2 или 3)
+        const count = targetId === null ? 0 : parseInt(targetId);
 
-          // ⭐ ДОБАВЛЯЕМ ЯВНУЮ ОЧИСТКУ НОВЫХ ВЫЧЕТОВ (otherDeductions)
-          const clearDeductions = (deductionsArray, activeTargetId) => {
-            if (!deductionsArray) return;
-            // Если targetId === null (текущий год), активный индекс = -1 (все прошлые годы очищаются)
-            const activeIndex = activeTargetId === null ? -1 : parseInt(activeTargetId) - 1;
+        // ⭐ УНИВЕРСАЛЬНАЯ ФУНКЦИЯ: обновляет табы и очищает старые данные
+        const updateAndClear = (incomeArray, deductionsArray) => {
+          const totalLength = incomeArray.length;
+          // startIndex показывает, с какого индекса начинаются активные (самые новые) годы.
+          // Например, при длине 3 и count=2, startIndex = 1. Активными будут индексы 1 и 2.
+          const startIndex = totalLength - count;
 
-            deductionsArray.forEach((item, index) => {
-              if (activeIndex === -1 || index > activeIndex) {
-                item.value = ''; // Очищаем значение вычета
+          incomeArray.forEach((item, index) => {
+            if (index >= startIndex) {
+              // Это год, который входит в выбранный период — активируем его
+              item.isActive = true;
+            } else {
+              // Это более старый год, который не входит в период — деактивируем и очищаем
+              item.isActive = false;
+              item.value = '';
+
+              // Очищаем коэффициенты
+              if (item.additionalCoefficient) {
+                item.additionalCoefficient.districtCoefficient.value = [];
+                item.additionalCoefficient.northernAllowance.value = [];
               }
-            });
-          };
 
-          clearDeductions(store.state.previousPaymentsMan.otherDeductions, targetId);
-          clearDeductions(store.state.previousPaymentsWife.otherDeductions, targetId);
-        },
-        { immediate: true }
-      );
+              // Очищаем дополнительные вычеты за этот конкретный год
+              if (deductionsArray && deductionsArray[index]) {
+                deductionsArray[index].value = '';
+              }
+            }
+          });
+        };
+
+        // Применяем логику для мужа
+        updateAndClear(
+          store.state.array_all_income_period_man, 
+          store.state.previousPaymentsMan.otherDeductions
+        );
+
+        // Применяем логику для жены
+        updateAndClear(
+          store.state.array_all_income_period_wife, 
+          store.state.previousPaymentsWife.otherDeductions
+        );
+      },
+      { immediate: true }
+    );
+
+    // ... здесь должен идти ваш второй watch для mutationCalculateResult и остальные плагины
+  }
+]
