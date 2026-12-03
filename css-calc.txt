@@ -1,112 +1,54 @@
-Поступила такая задача, В Bitrix-журнал сыпется много ошибок при обращении к компоненту лайков-шеров. Помечается как Попытка атаки через XSS. И в описании объект {"id":"<!DOCTYPE> <html> .spinner-loader"}/
-Это касается скрипта когда мы кликаем лай и отправляет post запрос. Вот что по этой проблеме отписался бэкразработчик.
+Стоимость недвижимости: 6 000 000
+Год регистрации права собственности: 2024
+Сумма уплаченных процентов по ипотеке: 3 000 000
+Сумма использованных средств гос. поддержки: 450 000
+За сколько лет хотите вернуть налог: 2 года
+Среднемесячный оклад в 2025 году: 205 000
+Районный коэффициент в 2025 году: 1
+Северная надбавка в 2025 году: 20%
+Среднемесячный оклад в 2024 году:  80 000
+Районный коэффициент в 2024 году: 1,5
+Северная надбавка в 2024 году: 50%
+Предыдущие вычеты:
+Вычет за покупку недвижимости по этому и другим объектам: не заполнено
+Вычет за проценты по ипотеке: 500 000
+Другие вычеты в 2025 году: 30 000
+Другие вычеты в 2024 году: 500 000
 
-Данные в POST-запросе передаются с фронта при клике на кнопку лайка.
-Причина появления в массиве данных html-кода: js-скрипт при нажатии кнопки лайка на любой странице через POST-запрос отдает содержимое ключа "likes" из localStorage браузера. Без валидации и приведения типов.
-С большой вероятностью это связано с нашим провайдером WAF.
-Один специалист сказал, что сказал, что WAF может на некоторые запросы пользователя отображать капчу с лоадером. Похоже ее код и попадает к нам через localStorage.
-
-На бэке эти данные (массив в параметре "likes") валидируются и приводятся к целым числам, используется только  защиты от накрутки лайков.
-Нужно изучить весь js-код где упоминается localStorage.getItem('likes и localStorage.setItem("likes" и сделать строгое приведение типа элементов массива [].id и [].type к целым числам.
-
-Я сделал некоторые правки в JS + оставил комментарии для начинающиеся с
-
-TODO frontend: сделать валидацию данных из localStorage перед отправкой, чтобы не улетел мусор и не было лишних срабатываний журнала безопасности
-
-В localStorage хранятся так [{"id":"281793","type":"1"},{"id":"3865","type":"2"}]
-
-Вот код:
-document.addEventListener("DOMContentLoaded", function() {
-  let likes = $('a.soc-list__icon.soc-list__icon_like');
-  let save_likes = JSON.parse(localStorage.getItem('likes'));
-  for (let i = 0; i < likes.length; i++) {
-    if(save_likes != null) {
-      if(save_likes[$(likes[i]).attr('data-el-id')] == 'Y') {
-        $(likes[i]).addClass('active');
-      }
+remMortgage: 0
+remProperty: 128000
+segments: [
+    {
+        "year": 2023,
+        "baseType": "Общая",
+        "rate": 13,
+        "incomeInSegment": 1920000,
+        "incomeAfterOtherDed": 1920000,
+        "otherDedUsed": 0,
+        "vis": 1920000,
+        "vns": 0
+    },
+    {
+        "year": 2024,
+        "baseType": "Общая",
+        "rate": 13,
+        "incomeInSegment": 2952000,
+        "incomeAfterOtherDed": 2452000,
+        "otherDedUsed": 500000,
+        "vis": 580000,
+        "vns": 1872000
     }
-  }
-  $('.page-wrap.js-p-wrap').on('click', '.soc-list__icon_like', function (e) {
-    let id_el = $(e.target).closest('.soc-list__icon_like').attr('data-el-id');
-    if($(e.target).closest('.soc-list__icon_like').hasClass('active')) {
+]
+vozMaxI: 325000
+vozMaxN: 260000
+vozSled: 16640
+vozTekushch: 568360
+vozTekushchI: 325000
+vozTekushchN: 243360
 
-    }else{
-      ajax($(e.target).closest('.soc-list__icon_like')[0]);
-    }
-  });
-  if($('.page-wrap.js-p-wrap .ya-share2.soc-list__icon.soc-list__icon_share')){
-    $('.page-wrap.js-p-wrap').on('click', '.ya-share2.soc-list__icon.soc-list__icon_share', function(e){
-      let id_el = $(e.target).closest('.soc-list__icon_share').attr('data-id');
-      share(id_el);
-    });
-  }
-  function share(id) {
-    BX.ajax({
-      url: 'big/ajax.php',
-      data: {
-        element_id : id,
-        share : 'Y'
-      },
-      method: 'POST',
-      dataType: 'html',
-      timeout: 30,
-      async: true,
-      processData: true,
-      scriptsRunFirst: true,
-      emulateOnload: true,
-      start: true,
-      cache: false,
-      onsuccess: function(data){
-        let count = Number($('.ya-share2.soc-list__icon[data-id="'+id+'"]').next().html())+1;
-        $('.ya-share2.soc-list__icon[data-id="'+id+'"]').next().html(count);
-      },
-      onfailure: function(){
-
-      }
-    });
-  }
-  function ajax(e) {
-    var id = e.getAttribute('data-el-id');
-    BX.ajax({
-      url: 'big/ajax.php',
-      data: {
-        element_id : id,
-        likes : localStorage.getItem('likes'), // TODO frontend: сделать валидацию данных из localStorage перед отправкой, чтобы не улетел мусор и не было лишних срабатываний журнала безопасности
-      },
-      method: 'POST',
-      dataType: 'html',
-      timeout: 30,
-      async: true,
-      processData: true,
-      scriptsRunFirst: true,
-      emulateOnload: true,
-      start: true,
-      cache: false,
-      onsuccess: function(data){
-        var like = { [data] : 'Y'};
-        if(localStorage.getItem('likes') == null) {
-          var serialObj = JSON.stringify(like);
-          localStorage.setItem("likes", serialObj);
-        }else{
-          var likes = Object.assign(like, JSON.parse(localStorage.getItem('likes')));
-          var serialObj = JSON.stringify(likes);
-          localStorage.setItem("likes", serialObj);
-        }
-        let count = Number(e.nextSibling.innerHTML)+1;
-        $(e).next('.soc-list__counter').text(count);
-        $(e).addClass('active');
-      },
-      onfailure: function(){
-
-      }
-    });
-  }
-  function isEmptyObject(obj) {
-    for (var i in obj) {
-      if (obj.hasOwnProperty(i)) {
-        return false;
-      }
-    }
-    return true;
-  }
-});
+ВозТекущИ=4 500+312 000+9 100+0=325 600
+ВозMaxИ= 325 600 + 0 x 13% = 325 600
+ВозТекущН=0+0+54 860+184 600= 239 460
+ВозMaxН= 239 460 + 158 000 x 13% = 260 000
+ВозТекущ= 325 600 + 239 460 = 565 060
+ВозСлед = 0 x 13% + 158 000 x 13% = 20 540
