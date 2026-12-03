@@ -1,334 +1,112 @@
-mutationCalculateResult(state) {
-  // ==========================================
-  // РАСЧЁТ ДЛЯ ОДНОГО СУПРУГА
-  // ==========================================
-  if (!state.check_calculate_together) {
-    
-    // --- ШАГИ 1-3: Базовые доступные суммы вычетов ---
-    const cost_estate_after_using_funds = state.apartment_price - state.funds_used;
-    
-    let available_amount_property_deduction = 0;
-    if (cost_estate_after_using_funds >= state.max_deduction_estate) {
-      available_amount_property_deduction = state.max_deduction_estate - state.previousPaymentsMan.receive_this_and_other_objects;
-    } else {
-      available_amount_property_deduction = Math.min(
-        cost_estate_after_using_funds,
-        state.max_deduction_estate - state.previousPaymentsMan.receive_other_objects
-      ) - state.previousPaymentsMan.receive_this_objects;
-    }
-    // Явное требование ТЗ: "Если результат меньше 0, считаем его равным 0"
-    available_amount_property_deduction = Math.max(0, available_amount_property_deduction);
+Поступила такая задача, В Bitrix-журнал сыпется много ошибок при обращении к компоненту лайков-шеров. Помечается как Попытка атаки через XSS. И в описании объект {"id":"<!DOCTYPE> <html> .spinner-loader"}/
+Это касается скрипта когда мы кликаем лай и отправляет post запрос. Вот что по этой проблеме отписался бэкразработчик.
 
-    let available_amount_mortgage_interest = 0;
-    if (state.interest_paid > 0) {
-      available_amount_mortgage_interest = state.interest_paid - state.previousPaymentsMan.for_mortgage_interest;
-    }
-    available_amount_mortgage_interest = Math.max(0, available_amount_mortgage_interest);
+Данные в POST-запросе передаются с фронта при клике на кнопку лайка.
+Причина появления в массиве данных html-кода: js-скрипт при нажатии кнопки лайка на любой странице через POST-запрос отдает содержимое ключа "likes" из localStorage браузера. Без валидации и приведения типов.
+С большой вероятностью это связано с нашим провайдером WAF.
+Один специалист сказал, что сказал, что WAF может на некоторые запросы пользователя отображать капчу с лоадером. Похоже ее код и попадает к нам через localStorage.
 
-    // --- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ---
-    
-    // Безопасное извлечение числового значения из label (например, "1,15" -> 1.15, "10" -> 10)
-    const parseLabelValue = (item, type, defaultValue) => {
-      const val = item.additionalCoefficient?.[type]?.value?.[0]?.label;
-      if (!val) return defaultValue;
-      return parseFloat(String(val).replace(',', '.')) || defaultValue;
-    };
+На бэке эти данные (массив в параметре "likes") валидируются и приводятся к целым числам, используется только  защиты от накрутки лайков.
+Нужно изучить весь js-код где упоминается localStorage.getItem('likes и localStorage.setItem("likes" и сделать строгое приведение типа элементов массива [].id и [].type к целым числам.
 
-    // Вес для сортировки типа базы ('Основная' и 'Общая' идут перед 'Северная')
-    const getBaseTypeWeight = (baseType) => (baseType === 'Северная' ? 2 : 1);
+Я сделал некоторые правки в JS + оставил комментарии для начинающиеся с
 
-    // ИСПРАВЛЕННАЯ конфигурация налоговых сегментов
-    const getTaxBrackets = (year, isNorthern = false) => {
-      if (year === 2023 || year === 2024) {
-        return [
-          { segmentNumber: 1, rate: 13, upperLimit: 5000000 },
-          { segmentNumber: 2, rate: 15, upperLimit: Infinity }
-        ];
-      } else {
-        if (isNorthern) {
-          // Северная база с 2025 года (лимиты как в 2023-2024)
-          return [
-            { segmentNumber: 1, rate: 13, upperLimit: 5000000 },
-            { segmentNumber: 2, rate: 15, upperLimit: Infinity }
-          ];
-        } else {
-          // Основная база (или стандартный режим) с 2025 года (новые лимиты)
-          return [
-            { segmentNumber: 1, rate: 13, upperLimit: 2400000 },
-            { segmentNumber: 2, rate: 15, upperLimit: 5000000 },
-            { segmentNumber: 3, rate: 18, upperLimit: 20000000 },
-            { segmentNumber: 4, rate: 20, upperLimit: 50000000 },
-            { segmentNumber: 5, rate: 22, upperLimit: Infinity }
-          ];
-        }
+TODO frontend: сделать валидацию данных из localStorage перед отправкой, чтобы не улетел мусор и не было лишних срабатываний журнала безопасности
+
+В localStorage хранятся так [{"id":"281793","type":"1"},{"id":"3865","type":"2"}]
+
+Вот код:
+document.addEventListener("DOMContentLoaded", function() {
+  let likes = $('a.soc-list__icon.soc-list__icon_like');
+  let save_likes = JSON.parse(localStorage.getItem('likes'));
+  for (let i = 0; i < likes.length; i++) {
+    if(save_likes != null) {
+      if(save_likes[$(likes[i]).attr('data-el-id')] == 'Y') {
+        $(likes[i]).addClass('active');
       }
-    };
-
-    let allSegments = [];
-
-    // ==========================================
-    // ВЕТВЛЕНИЕ: С районным коэффициентом / Без
-    // ==========================================
-    
-    if (state.check_district_coefficient_man) {
-      // --- РЕЖИМ С РАЙОННЫМ КОЭФФИЦИЕНТОМ ИЛИ СЕВЕРНОЙ НАДБАВКОЙ ---
-
-      state.array_all_income_period_man.forEach(item => {
-        const monthlySalary = Number(item.value) || 0;
-        const year = item.year;
-        const districtCoeff = parseLabelValue(item, 'districtCoefficient', 1);
-        const northernAllowancePercent = parseLabelValue(item, 'northernAllowance', 0);
-
-        const baseIncomeYear = monthlySalary * 12;
-        // Формула из ТЗ: (ОкладГ х (РКг - 1) + ОкладГ х НадбавкаГ%) х 12
-        const northernIncomeYear = (monthlySalary * (districtCoeff - 1) + monthlySalary * (northernAllowancePercent / 100)) * 12;
-
-        if (year === 2023 || year === 2024) {
-          // Для 2023-2024: суммируем базы и используем старые лимиты
-          const totalIncome = baseIncomeYear + northernIncomeYear;
-          if (totalIncome > 0) {
-            const brackets = getTaxBrackets(year, false);
-            let remaining = totalIncome;
-            let prevLimit = 0;
-            for (const bracket of brackets) {
-              if (remaining <= 0) break;
-              const capacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - prevLimit;
-              const amount = Math.min(remaining, capacity);
-              allSegments.push({
-                year, baseType: 'Общая', rate: bracket.rate,
-                incomeInSegment: amount, incomeAfterOtherDed: amount,
-                otherDedUsed: 0, vis: 0, vns: 0
-              });
-              remaining -= amount;
-              prevLimit = bracket.upperLimit;
-            }
-          }
-        } else {
-          // Для 2025+: Основная база (отдельно, isNorthern = false)
-          if (baseIncomeYear > 0) {
-            const brackets = getTaxBrackets(year, false);
-            let remaining = baseIncomeYear;
-            let prevLimit = 0;
-            for (const bracket of brackets) {
-              if (remaining <= 0) break;
-              const capacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - prevLimit;
-              const amount = Math.min(remaining, capacity);
-              allSegments.push({
-                year, baseType: 'Основная', rate: bracket.rate,
-                incomeInSegment: amount, incomeAfterOtherDed: amount,
-                otherDedUsed: 0, vis: 0, vns: 0
-              });
-              remaining -= amount;
-              prevLimit = bracket.upperLimit;
-            }
-          }
-          // Для 2025+: Северная база (отдельно, isNorthern = true)
-          if (northernIncomeYear > 0) {
-            const brackets = getTaxBrackets(year, true);
-            let remaining = northernIncomeYear;
-            let prevLimit = 0;
-            for (const bracket of brackets) {
-              if (remaining <= 0) break;
-              const capacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - prevLimit;
-              const amount = Math.min(remaining, capacity);
-              allSegments.push({
-                year, baseType: 'Северная', rate: bracket.rate,
-                incomeInSegment: amount, incomeAfterOtherDed: amount,
-                otherDedUsed: 0, vis: 0, vns: 0
-              });
-              remaining -= amount;
-              prevLimit = bracket.upperLimit;
-            }
-          }
-        }
-      });
-
-      // ШАГ 6: Сортировка сегментов внутри каждого года
-      const segmentsByYear = {};
-      allSegments.forEach(seg => {
-        if (!segmentsByYear[seg.year]) segmentsByYear[seg.year] = [];
-        segmentsByYear[seg.year].push(seg);
-      });
-
-      for (const yearStr in segmentsByYear) {
-        segmentsByYear[yearStr].sort((a, b) => {
-          if (b.rate !== a.rate) return b.rate - a.rate; // По убыванию ставки
-          return getBaseTypeWeight(a.baseType) - getBaseTypeWeight(b.baseType); // Основная перед Северной
-        });
-      }
-
-      // ШАГ 7: Распределение "Других вычетов" внутри года
-      for (const yearStr in segmentsByYear) {
-        const year = Number(yearStr);
-        const yearSegments = segmentsByYear[year];
-        const otherDedObj = state.previousPaymentsMan.otherDeductions.find(od => od.year === year);
-        let remainingOtherDed = Number(otherDedObj?.value) || 0;
-
-        for (const seg of yearSegments) {
-          if (remainingOtherDed <= 0) {
-            seg.incomeAfterOtherDed = seg.incomeInSegment;
-            seg.otherDedUsed = 0;
-            continue;
-          }
-          const used = Math.min(seg.incomeInSegment, remainingOtherDed);
-          seg.otherDedUsed = used;
-          seg.incomeAfterOtherDed = seg.incomeInSegment - used;
-          remainingOtherDed -= used;
-        }
-      }
-
-      // ШАГ 8: Глобальная сортировка всех сегментов
-      const yearMaxRates = {};
-      allSegments.forEach(seg => {
-        if (!yearMaxRates[seg.year] || seg.rate > yearMaxRates[seg.year]) {
-          yearMaxRates[seg.year] = seg.rate;
-        }
-      });
-
-      allSegments.sort((a, b) => {
-        // 1. Максимальная ставка года (DESC)
-        if (yearMaxRates[b.year] !== yearMaxRates[a.year]) {
-          return yearMaxRates[b.year] - yearMaxRates[a.year];
-        }
-        // 2. Ставка сегмента (DESC)
-        if (b.rate !== a.rate) return b.rate - a.rate;
-        // 3. Тип базы (Основная/Общая перед Северной)
-        if (getBaseTypeWeight(a.baseType) !== getBaseTypeWeight(b.baseType)) {
-          return getBaseTypeWeight(a.baseType) - getBaseTypeWeight(b.baseType);
-        }
-        // 4. Год (ASC: от раннего к последнему)
-        return a.year - b.year;
-      });
-
-    } else {
-      // --- СТАНДАРТНЫЙ РЕЖИМ (БЕЗ КОЭФФИЦИЕНТОВ) ---
-      state.array_all_income_period_man.forEach(item => {
-        const monthlyValue = Number(item.value) || 0;
-        const year = item.year;
-        const yearlyIncome = monthlyValue * 12;
-        if (yearlyIncome <= 0) return;
-
-        // ИСПРАВЛЕНИЕ ЗДЕСЬ: передаем false, чтобы для 2025+ применялись лимиты Основной базы
-        const brackets = getTaxBrackets(year, false);
-        let remainingIncome = yearlyIncome;
-        let previousLimit = 0;
-
-        for (const bracket of brackets) {
-          if (remainingIncome <= 0) break;
-          const segmentCapacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - previousLimit;
-          const incomeInThisSegment = Math.min(remainingIncome, segmentCapacity);
-
-          allSegments.push({
-            year, baseType: 'Общая', rate: bracket.rate,
-            incomeInSegment: incomeInThisSegment, incomeAfterOtherDed: incomeInThisSegment,
-            otherDedUsed: 0, vis: 0, vns: 0
-          });
-
-          remainingIncome -= incomeInThisSegment;
-          previousLimit = bracket.upperLimit;
-        }
-      });
-
-      // Сортировка внутри года и распределение других вычетов
-      const segmentsByYear = {};
-      allSegments.forEach(seg => {
-        if (!segmentsByYear[seg.year]) segmentsByYear[seg.year] = [];
-        segmentsByYear[seg.year].push(seg);
-      });
-
-      for (const yearStr in segmentsByYear) {
-        const year = Number(yearStr);
-        segmentsByYear[year].sort((a, b) => b.rate - a.rate);
-        
-        const otherDedObj = state.previousPaymentsMan.otherDeductions.find(od => od.year === year);
-        let remainingOtherDed = Number(otherDedObj?.value) || 0;
-
-        for (const seg of segmentsByYear[year]) {
-          if (remainingOtherDed <= 0) {
-            seg.incomeAfterOtherDed = seg.incomeInSegment;
-            seg.otherDedUsed = 0;
-            continue;
-          }
-          const used = Math.min(seg.incomeInSegment, remainingOtherDed);
-          seg.otherDedUsed = used;
-          seg.incomeAfterOtherDed = seg.incomeInSegment - used;
-          remainingOtherDed -= used;
-        }
-      }
-
-      // Глобальная сортировка для стандартного режима
-      allSegments.sort((a, b) => {
-        if (b.rate !== a.rate) return b.rate - a.rate;
-        return a.year - b.year;
-      });
     }
-
-    // ==========================================
-    // ШАГИ 9-15: Распределение вычетов и финальный расчет
-    // (Одинаковы для обоих режимов одного человека)
-    // ==========================================
-
-    let remMortgage = Math.max(0, available_amount_mortgage_interest);
-    let remProperty = Math.max(0, available_amount_property_deduction);
-
-    for (const seg of allSegments) {
-      let availableIncome = seg.incomeAfterOtherDed;
-
-      // Сначала вычет за проценты по ипотеке
-      const useForMortgage = Math.min(availableIncome, remMortgage);
-      seg.vis = useForMortgage;
-      remMortgage -= useForMortgage;
-      availableIncome -= useForMortgage;
-
-      // Затем вычет за недвижимость
-      const useForProperty = Math.min(availableIncome, remProperty);
-      seg.vns = useForProperty;
-      remProperty -= useForProperty;
-    }
-
-    // Финальные суммы
-    let vozTekushchI = 0;
-    let vozTekushchN = 0;
-
-    for (const seg of allSegments) {
-      vozTekushchI += seg.vis * (seg.rate / 100);
-      vozTekushchN += seg.vns * (seg.rate / 100);
-    }
-
-    vozTekushchI = Math.round(vozTekushchI);
-    vozTekushchN = Math.round(vozTekushchN);
-
-    const vozMaxI = vozTekushchI + Math.round(remMortgage * 0.13);
-    const vozMaxN = vozTekushchN + Math.round(remProperty * 0.13);
-    
-    const vozTekushch = vozTekushchI + vozTekushchN;
-    const vozSled = Math.round(remMortgage * 0.13) + Math.round(remProperty * 0.13);
-
-    // Сохранение в state
-    state.calculationResults = {
-      available_amount_property_deduction,
-      available_amount_mortgage_interest,
-      segments: allSegments,
-      vozTekushchI,
-      vozMaxI,
-      vozTekushchN,
-      vozMaxN,
-      vozTekushch,
-      vozSled,
-      remMortgage,
-      remProperty
-    };
-    
-    console.log('=== РАСЧЁТ ЗАВЕРШЁН (Один супруг, Режим:', state.check_district_coefficient_man ? 'Север/Коэфф.' : 'Стандарт', ') ===');
-    console.log('Сегменты:', allSegments);
-    console.log('Итоги:', state.calculationResults);
-
-  } 
-  // ==========================================
-  // РАСЧЁТ ДЛЯ СУПРУГОВ (СОВМЕСТНЫЙ)
-  // ==========================================
-  else {
-    // Здесь позже будет логика для state.check_calculate_together === true
-    console.log('Расчёт для супругов вместе пока не реализован');
   }
-}
+  $('.page-wrap.js-p-wrap').on('click', '.soc-list__icon_like', function (e) {
+    let id_el = $(e.target).closest('.soc-list__icon_like').attr('data-el-id');
+    if($(e.target).closest('.soc-list__icon_like').hasClass('active')) {
+
+    }else{
+      ajax($(e.target).closest('.soc-list__icon_like')[0]);
+    }
+  });
+  if($('.page-wrap.js-p-wrap .ya-share2.soc-list__icon.soc-list__icon_share')){
+    $('.page-wrap.js-p-wrap').on('click', '.ya-share2.soc-list__icon.soc-list__icon_share', function(e){
+      let id_el = $(e.target).closest('.soc-list__icon_share').attr('data-id');
+      share(id_el);
+    });
+  }
+  function share(id) {
+    BX.ajax({
+      url: 'big/ajax.php',
+      data: {
+        element_id : id,
+        share : 'Y'
+      },
+      method: 'POST',
+      dataType: 'html',
+      timeout: 30,
+      async: true,
+      processData: true,
+      scriptsRunFirst: true,
+      emulateOnload: true,
+      start: true,
+      cache: false,
+      onsuccess: function(data){
+        let count = Number($('.ya-share2.soc-list__icon[data-id="'+id+'"]').next().html())+1;
+        $('.ya-share2.soc-list__icon[data-id="'+id+'"]').next().html(count);
+      },
+      onfailure: function(){
+
+      }
+    });
+  }
+  function ajax(e) {
+    var id = e.getAttribute('data-el-id');
+    BX.ajax({
+      url: 'big/ajax.php',
+      data: {
+        element_id : id,
+        likes : localStorage.getItem('likes'), // TODO frontend: сделать валидацию данных из localStorage перед отправкой, чтобы не улетел мусор и не было лишних срабатываний журнала безопасности
+      },
+      method: 'POST',
+      dataType: 'html',
+      timeout: 30,
+      async: true,
+      processData: true,
+      scriptsRunFirst: true,
+      emulateOnload: true,
+      start: true,
+      cache: false,
+      onsuccess: function(data){
+        var like = { [data] : 'Y'};
+        if(localStorage.getItem('likes') == null) {
+          var serialObj = JSON.stringify(like);
+          localStorage.setItem("likes", serialObj);
+        }else{
+          var likes = Object.assign(like, JSON.parse(localStorage.getItem('likes')));
+          var serialObj = JSON.stringify(likes);
+          localStorage.setItem("likes", serialObj);
+        }
+        let count = Number(e.nextSibling.innerHTML)+1;
+        $(e).next('.soc-list__counter').text(count);
+        $(e).addClass('active');
+      },
+      onfailure: function(){
+
+      }
+    });
+  }
+  function isEmptyObject(obj) {
+    for (var i in obj) {
+      if (obj.hasOwnProperty(i)) {
+        return false;
+      }
+    }
+    return true;
+  }
+});
