@@ -1,49 +1,66 @@
-previousPaymentsMan:{
-      receive_this_and_other_objects: 0, //то же что равно 0,
-      receive_this_objects : 0,
-      receive_other_objects: 0, //то же что равно 0,
-      for_mortgage_interest: 0, //то же что равно 0,
-      otherDeductions: [
-        { id: 'od_1', modelInput: 'other_deduction_1', value: 0,year:new Date().getFullYear() - 1, },
-        { id: 'od_2', modelInput: 'other_deduction_2', value: 0 ,year:new Date().getFullYear() - 2,},
-        { id: 'od_3', modelInput: 'other_deduction_3', value: 0, year:new Date().getFullYear() - 3, }
-      ]
+previousPaymentsMan: {
+  receive_this_and_other_objects: 0,
+  receive_this_objects: 0,
+  receive_other_objects: 0,
+  for_mortgage_interest: 0,
+  otherDeductions: [
+    // Индекс 0: Самый старый год (3 года назад)
+    { id: 'od_3', modelInput: 'other_deduction_3', value: 0, year: new Date().getFullYear() - 3 },
+    // Индекс 1: Средний год (2 года назад)
+    { id: 'od_2', modelInput: 'other_deduction_2', value: 0, year: new Date().getFullYear() - 2 },
+    // Индекс 2: Самый новый год (1 год назад)
+    { id: 'od_1', modelInput: 'other_deduction_1', value: 0, year: new Date().getFullYear() - 1 }
+  ]
+}
 
-    }
+---------------
+computed: {
+  // ... ваши остальные computed (data_year, array_all_income_period и т.д.)
 
+  visibleBlockIncomePeriod() {
+    const activeIndex = this.array_all_income_period.findIndex(tab => tab.isActive === true);
+    if (activeIndex === -1) return [];
+    const startIndex = this.array_all_income_period.length - 1 - activeIndex;
+    return this.array_all_income_period.slice(startIndex);
+  },
+
+  visibleBlockIncomePeriodReversed() {
+    return this.visibleBlockIncomePeriod.slice().reverse();
+  },
+
+  // ⭐ ИСПРАВЛЕННОЕ: Синхронизировано с visibleBlockIncomePeriodReversed
+  visibleOtherDeductions() {
+    const visibleYearsCount = this.visibleBlockIncomePeriodReversed.length;
+    const allDeductions = this.previousPayments.otherDeductions || [];
+
+    // 1. Переворачиваем массив, чтобы самый новый год (индекс 2) стал первым
+    const reversedDeductions = [...allDeductions].reverse();
+
+    // 2. Берем только нужное количество с начала (это будут самые новые годы)
+    // Например, если нужно 2 года, вернет [2025, 2024]
+    return reversedDeductions.slice(0, visibleYearsCount);
+  },
+
+  // ... остальные computed
+}
+
+---------------
 
 <div class="calc-tax-deduc-new__row-grid-auto-column" v-if="visibleOtherDeductions.length > 0">
-          <div
-            v-for="(item, index) in visibleOtherDeductions"
-            :key="item.id"
-            class="input-story-container"
-          >
-            <DsInput
-              class="height-56"
-              v-model="item.value"
-              :label="'Другие вычеты за ' + getDisplayYear(index) + ' год, ₽'"
-              preset="amount"
-              labelPosition="inside"
-              :unit="''"
-              :maxlength="100"
-              :autocomplete="'off'"
-            />
-          </div>
-        </div>
-
-visibleOtherDeductions() {
-      const visibleYearsCount = this.visibleBlockIncomePeriodReversed.length;
-      return (this.previousPayments.otherDeductions || []).slice(0, visibleYearsCount);
-    },
-
-visibleBlockIncomePeriodReversed() {
-      return this.visibleBlockIncomePeriod.slice().reverse();
-    },
-
-visibleBlockIncomePeriod() {
-      const activeIndex = this.array_all_income_period.findIndex(tab => tab.isActive === true);
-      // Если activeIndex === -1, значит выбран текущий год, полей быть не должно
-      if (activeIndex === -1) return [];
-      const startIndex = this.array_all_income_period.length - 1 - activeIndex;
-      return this.array_all_income_period.slice(startIndex);
-    },
+  <div
+    v-for="item in visibleOtherDeductions"
+    :key="item.id"
+    class="input-story-container"
+  >
+    <DsInput
+      class="height-56"
+      v-model="item.value"
+      :label="'Другие вычеты за ' + item.year + ' год, ₽'" 
+      preset="amount"
+      labelPosition="inside"
+      :unit="''"
+      :maxlength="100"
+      :autocomplete="'off'"
+    />
+  </div>
+</div>
