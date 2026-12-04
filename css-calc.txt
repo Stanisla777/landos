@@ -1,94 +1,346 @@
-//--------------ЖЕНА--------
-    //состояние всех полей инпута(доходы, дополнительные северные надбавки и коэффициенты, предыдущие вычеты + состояние табов годов)
-    array_all_income_period_wife:[
-      {
-        //касается табов
-        "id": "1",
-        "text": "1 год",
-        "isActive": false,
-        "isShow":true,
-        //касается полей input
-        modelInput:'field_1',
-        year:new Date().getFullYear() - 3,
-        value:2023, //среднемесячный доход в году НУЖНО ДЛЯ РАСЧЁТА
-        //касается дополнительных полей при районных коффициентах или северных надбавках
-        additionalCoefficient : {
-          modelInput:'field_coefficient_1',
-          districtCoefficient:{
-            value:[{id: 1,label: '2'}],//значение выбранного районного коэффициенты
-            placeholder:'Районный коэффициент',
-            variant: districtCoefficient
-          },
-          northernAllowance:{
-            value:[{id: 1,label: '10'}],//значение выбранной северной надбавки
-            placeholder:'Северная надбавка',
-            variant:northernAllowance
+mutationCalculateResult(state) {
+  const currentYear = new Date().getFullYear();
+
+  // ==========================================
+  // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (Общие для всех режимов)
+  // ==========================================
+  
+  const parseLabelValue = (item, type, defaultValue) => {
+    const val = item?.additionalCoefficient?.[type]?.value;
+    if (!val) return defaultValue;
+    if (Array.isArray(val) && val.length > 0 && val[0].label) {
+      return parseFloat(String(val[0].label).replace(',', '.')) || defaultValue;
+    }
+    return parseFloat(String(val).replace(',', '.')) || defaultValue;
+  };
+
+  const getOtherDeductionForYear = (deductionsArray, year) => {
+    const found = deductionsArray?.find(od => od.year === year);
+    if (found) return Number(found.value) || 0;
+    
+    // Fallback, если ключа year вдруг нет
+    const diff = currentYear - year;
+    const index = 3 - diff; // 0 = 3 года назад, 2 = 1 год назад
+    if (index >= 0 && deductionsArray && index < deductionsArray.length) {
+      return Number(deductionsArray[index].value) || 0;
+    }
+    return 0;
+  };
+
+  const getBaseTypeWeight = (baseType) => (baseType === 'Северная' ? 2 : 1);
+
+  const getTaxBrackets = (year, isNorthern = false) => {
+    if (year <= 2024) {
+      return [
+        { segmentNumber: 1, rate: 13, upperLimit: 5000000 },
+        { segmentNumber: 2, rate: 15, upperLimit: Infinity }
+      ];
+    } else {
+      if (isNorthern) {
+        return [
+          { segmentNumber: 1, rate: 13, upperLimit: 5000000 },
+          { segmentNumber: 2, rate: 15, upperLimit: Infinity }
+        ];
+      } else {
+        return [
+          { segmentNumber: 1, rate: 13, upperLimit: 2400000 },
+          { segmentNumber: 2, rate: 15, upperLimit: 5000000 },
+          { segmentNumber: 3, rate: 18, upperLimit: 20000000 },
+          { segmentNumber: 4, rate: 20, upperLimit: 50000000 },
+          { segmentNumber: 5, rate: 22, upperLimit: Infinity }
+        ];
+      }
+    }
+  };
+
+  // ==========================================
+  // ЯДРО РАСЧЁТА (Шаги 4-15 ТЗ)
+  // Переиспользуется и для мужа, и для жены
+  // ==========================================
+  const calculatePersonReturns = (incomeArray, deductionsArray, checkDistrict, startVychN, startVychI) => {
+    let allSegments = [];
+
+    if (checkDistrict) {
+      incomeArray.forEach(item => {
+        const monthlySalary = Number(item.value) || 0;
+        const year = item.year;
+        if (!year) return;
+
+        const districtCoeff = parseLabelValue(item, 'districtCoefficient', 1);
+        const northernAllowancePercent = parseLabelValue(item, 'northernAllowance', 0);
+
+        const baseIncomeYear = monthlySalary * 12;
+        const northernIncomeYear = (monthlySalary * (districtCoeff - 1) + monthlySalary * (northernAllowancePercent / 100)) * 12;
+
+        if (year <= 2024) {
+          const totalIncome = baseIncomeYear + northernIncomeYear;
+          if (totalIncome > 0) {
+            const brackets = getTaxBrackets(year, false);
+            let remaining = totalIncome;
+            let prevLimit = 0;
+            for (const bracket of brackets) {
+              if (remaining <= 0) break;
+              const capacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - prevLimit;
+              const amount = Math.min(remaining, capacity);
+              allSegments.push({ year, baseType: 'Общая', rate: bracket.rate, incomeInSegment: amount, incomeAfterOtherDed: amount, otherDedUsed: 0, vis: 0, vns: 0 });
+              remaining -= amount;
+              prevLimit = bracket.upperLimit;
+            }
+          }
+        } else {
+          if (baseIncomeYear > 0) {
+            const brackets = getTaxBrackets(year, false);
+            let remaining = baseIncomeYear;
+            let prevLimit = 0;
+            for (const bracket of brackets) {
+              if (remaining <= 0) break;
+              const capacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - prevLimit;
+              const amount = Math.min(remaining, capacity);
+              allSegments.push({ year, baseType: 'Основная', rate: bracket.rate, incomeInSegment: amount, incomeAfterOtherDed: amount, otherDedUsed: 0, vis: 0, vns: 0 });
+              remaining -= amount;
+              prevLimit = bracket.upperLimit;
+            }
+          }
+          if (northernIncomeYear > 0) {
+            const brackets = getTaxBrackets(year, true);
+            let remaining = northernIncomeYear;
+            let prevLimit = 0;
+            for (const bracket of brackets) {
+              if (remaining <= 0) break;
+              const capacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - prevLimit;
+              const amount = Math.min(remaining, capacity);
+              allSegments.push({ year, baseType: 'Северная', rate: bracket.rate, incomeInSegment: amount, incomeAfterOtherDed: amount, otherDedUsed: 0, vis: 0, vns: 0 });
+              remaining -= amount;
+              prevLimit = bracket.upperLimit;
+            }
           }
         }
-      },
-      {
-        //касается табов
-        "id": "2",
-        "text": "2 года",
-        "isActive": false,
-        "isShow":true,
-        //касается полей input
-        modelInput: 'field_2',
-        year:new Date().getFullYear() - 2,
-        value:2024,  //среднемесячный доход в году НУЖНО ДЛЯ РАСЧЁТА
-        additionalCoefficient : {
-          "modelInput":'field_coefficient_2',
-          districtCoefficient:{
-            value: [{id: 2,label: '2'}],//значение выбранного районного коэффициенты
-            placeholder:'Районный коэффициент',
-            variant: districtCoefficient
-          },
-          northernAllowance:{
-            value:[{id: 1,label: '40'}],//значение выбранной северной надбавки
-            placeholder:'Северная надбавка',
-            variant:northernAllowance
-          }
+      });
+    } else {
+      incomeArray.forEach(item => {
+        const monthlyValue = Number(item.value) || 0;
+        const year = item.year;
+        if (!year) return;
+        const yearlyIncome = monthlyValue * 12;
+        if (yearlyIncome <= 0) return;
+
+        const brackets = getTaxBrackets(year, false);
+        let remainingIncome = yearlyIncome;
+        let previousLimit = 0;
+
+        for (const bracket of brackets) {
+          if (remainingIncome <= 0) break;
+          const segmentCapacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - previousLimit;
+          const incomeInThisSegment = Math.min(remainingIncome, segmentCapacity);
+          allSegments.push({ year, baseType: 'Общая', rate: bracket.rate, incomeInSegment: incomeInThisSegment, incomeAfterOtherDed: incomeInThisSegment, otherDedUsed: 0, vis: 0, vns: 0 });
+          remainingIncome -= incomeInThisSegment;
+          previousLimit = bracket.upperLimit;
         }
-      },
-      {
-        //касается табов
-        "id": "3",
-        "text": "3 года",
-        "isActive": true,
-        "isShow":true,
-        //касается полей input
-        modelInput: 'field_3',
-        year:new Date().getFullYear() - 1,
-        value:2025,  //среднемесячный доход в году НУЖНО ДЛЯ РАСЧЁТА
-        additionalCoefficient : {
-          "modelInput":'field_coefficient_3',
-          districtCoefficient:{
-            value:[{id: 3,label: '2'}],//значение выбранного районного коэффициенты
-            placeholder:'Районный коэффициент',
-            variant: districtCoefficient
-          },
-          northernAllowance:{
-            value:[{id: 1,label: '40'}],//значение выбранной северной надбавки
-            placeholder:'Северная надбавка',
-            variant:northernAllowance
-          }
+      });
+    }
+
+    // Сортировка внутри года и распределение "Других вычетов"
+    const segmentsByYear = {};
+    allSegments.forEach(seg => {
+      if (!segmentsByYear[seg.year]) segmentsByYear[seg.year] = [];
+      segmentsByYear[seg.year].push(seg);
+    });
+
+    for (const yearStr in segmentsByYear) {
+      const year = Number(yearStr);
+      segmentsByYear[year].sort((a, b) => {
+        if (b.rate !== a.rate) return b.rate - a.rate;
+        return getBaseTypeWeight(a.baseType) - getBaseTypeWeight(b.baseType);
+      });
+
+      let remainingOtherDed = getOtherDeductionForYear(deductionsArray, year);
+      for (const seg of segmentsByYear[year]) {
+        if (remainingOtherDed <= 0) {
+          seg.incomeAfterOtherDed = seg.incomeInSegment;
+          seg.otherDedUsed = 0;
+          continue;
         }
+        const used = Math.min(seg.incomeInSegment, remainingOtherDed);
+        seg.otherDedUsed = used;
+        seg.incomeAfterOtherDed = seg.incomeInSegment - used;
+        remainingOtherDed -= used;
+      }
+    }
+
+    // Глобальная сортировка
+    const yearMaxRates = {};
+    allSegments.forEach(seg => {
+      if (!yearMaxRates[seg.year] || seg.rate > yearMaxRates[seg.year]) {
+        yearMaxRates[seg.year] = seg.rate;
+      }
+    });
+
+    allSegments.sort((a, b) => {
+      if (yearMaxRates[b.year] !== yearMaxRates[a.year]) return yearMaxRates[b.year] - yearMaxRates[a.year];
+      if (b.rate !== a.rate) return b.rate - a.rate;
+      if (getBaseTypeWeight(a.baseType) !== getBaseTypeWeight(b.baseType)) return getBaseTypeWeight(a.baseType) - getBaseTypeWeight(b.baseType);
+      return a.year - b.year;
+    });
+
+    // Распределение вычетов (Шаги 9-15)
+    let remMortgage = Math.max(0, startVychI);
+    let remProperty = Math.max(0, startVychN);
+
+    for (const seg of allSegments) {
+      let availableIncome = seg.incomeAfterOtherDed;
+      const useForMortgage = Math.min(availableIncome, remMortgage);
+      seg.vis = useForMortgage;
+      remMortgage -= useForMortgage;
+      availableIncome -= useForMortgage;
+
+      const useForProperty = Math.min(availableIncome, remProperty);
+      seg.vns = useForProperty;
+      remProperty -= useForProperty;
+    }
+
+    let vozTekushchI = 0;
+    let vozTekushchN = 0;
+    for (const seg of allSegments) {
+      vozTekushchI += seg.vis * (seg.rate / 100);
+      vozTekushchN += seg.vns * (seg.rate / 100);
+    }
+
+    vozTekushchI = Math.round(vozTekushchI);
+    vozTekushchN = Math.round(vozTekushchN);
+
+    return {
+      segments: allSegments,
+      vozTekushchI,
+      vozMaxI: vozTekushchI + Math.round(remMortgage * 0.13),
+      vozTekushchN,
+      vozMaxN: vozTekushchN + Math.round(remProperty * 0.13),
+      vozTekushch: vozTekushchI + vozTekushchN,
+      vozSled: Math.round(remMortgage * 0.13) + Math.round(remProperty * 0.13),
+      remMortgage,
+      remProperty
+    };
+  };
+
+  // ==========================================
+  // ОСНОВНАЯ ЛОГИКА МУТАЦИИ
+  // ==========================================
+
+  if (!state.check_calculate_together) {
+    // --- РЕЖИМ: ОДИН ЧЕЛОВЕК (МУЖ) ---
+    
+    const cost_estate_after_using_funds = state.apartment_price - state.funds_used;
+    let available_amount_property_deduction = 0;
+    
+    if (cost_estate_after_using_funds >= state.max_deduction_estate) {
+      available_amount_property_deduction = state.max_deduction_estate - (Number(state.previousPaymentsMan.receive_this_and_other_objects) || 0);
+    } else {
+      available_amount_property_deduction = Math.min(
+        cost_estate_after_using_funds,
+        state.max_deduction_estate - (Number(state.previousPaymentsMan.receive_other_objects) || 0)
+      ) - (Number(state.previousPaymentsMan.receive_this_objects) || 0);
+    }
+    available_amount_property_deduction = Math.max(0, available_amount_property_deduction);
+
+    let available_amount_mortgage_interest = 0;
+    if (state.interest_paid > 0) {
+      available_amount_mortgage_interest = state.interest_paid - (Number(state.previousPaymentsMan.for_mortgage_interest) || 0);
+    }
+    available_amount_mortgage_interest = Math.max(0, available_amount_mortgage_interest);
+
+    state.calculationResults = {
+      isTogether: false,
+      ...calculatePersonReturns(
+        state.array_all_income_period_man,
+        state.previousPaymentsMan.otherDeductions,
+        state.check_district_coefficient_man,
+        available_amount_property_deduction,
+        available_amount_mortgage_interest
+      )
+    };
+
+  } else {
+    // --- РЕЖИМ: ВМЕСТЕ С СУПРУГОЙ ---
+
+    const userPrev = state.previousPaymentsMan || {};
+    const wifePrev = state.previousPaymentsWife || { 
+      receive_this_and_other_objects: 0,
+      receive_this_objects: 0, 
+      receive_other_objects: 0, 
+      for_mortgage_interest: 0, 
+      otherDeductions: [] 
+    };
+
+    // ШАГ 1: Стоимость недвижимости после господдержки
+    const costEstate = state.apartment_price - state.funds_used;
+    const maxDedEstate = state.max_deduction_estate || 2000000;
+
+    // ШАГ 2: Доступная сумма вычета за недвижимость для пользователя (ВычНВаш)
+    let vychN_vash = 0;
+    if (costEstate >= maxDedEstate * 2) {
+      vychN_vash = maxDedEstate - (Number(userPrev.receive_this_and_other_objects) || 0);
+    } else {
+      vychN_vash = Math.min(
+        costEstate - (Number(wifePrev.receive_this_objects) || 0),
+        maxDedEstate - (Number(userPrev.receive_other_objects) || 0)
+      ) - (Number(userPrev.receive_this_objects) || 0);
+    }
+    vychN_vash = Math.max(0, vychN_vash);
+
+    // ШАГ 3: Доступная сумма вычета за недвижимость для жены (ВычНЖена)
+    let vychN_wife = 0;
+    if (costEstate >= maxDedEstate * 2) {
+      vychN_wife = maxDedEstate - ((Number(wifePrev.receive_this_objects) || 0) + (Number(wifePrev.receive_other_objects) || 0));
+    } else {
+      vychN_wife = Math.min(
+        costEstate - (Number(userPrev.receive_this_objects) || 0) - vychN_vash,
+        maxDedEstate - (Number(wifePrev.receive_other_objects) || 0)
+      ) - (Number(wifePrev.receive_this_objects) || 0);
+    }
+    vychN_wife = Math.max(0, vychN_wife);
+
+    // ШАГ 4: Доступная сумма вычета за проценты для каждого (ВычИ)
+    let vychI = ((Number(state.interest_paid) || 0) - ((Number(userPrev.for_mortgage_interest) || 0) + (Number(wifePrev.for_mortgage_interest) || 0))) / 2;
+    vychI = Math.max(0, vychI);
+
+    // ШАГ 5: Расчет для пользователя
+    const userResult = calculatePersonReturns(
+      state.array_all_income_period_man,
+      userPrev.otherDeductions,
+      state.check_district_coefficient_man,
+      vychN_vash,
+      vychI
+    );
+
+    // ШАГ 7: Расчет для жены
+    const wifeResult = calculatePersonReturns(
+      state.array_all_income_period_wife,
+      wifePrev.otherDeductions,
+      state.check_district_coefficient_wife,
+      vychN_wife,
+      vychI
+    );
+
+    // ШАГИ 8 и 9: Максимальные суммы возврата для семьи
+    const vozMaxN_family = userResult.vozMaxN + wifeResult.vozMaxN;
+    const vozMaxI_family = userResult.vozMaxI + wifeResult.vozMaxI;
+
+    // Сохранение результатов в state
+    state.calculationResults = {
+      isTogether: true,
+      user: userResult,
+      wife: wifeResult,
+      family: {
+        vozMaxN: vozMaxN_family,
+        vozMaxI: vozMaxI_family
       },
-    ],
-    // состояние чекбокса районный коэффициент или Северные надбавки Для жены
-    check_district_coefficient_wife:false,
-    //предыдущие выплаты
-    previousPaymentsWife:{
-      receive_this_and_other_objects: 0, //то же что равно 0,
-      receive_this_objects : 0,
-      receive_other_objects: 0, //то же что равно 0,
-      for_mortgage_interest: 0, //то же что равно 0,
-      otherDeductions: [
-        // Индекс 0: Самый старый год (3 года назад)
-        { id: 'od_3', modelInput: 'other_deduction_3', value: 0, year: new Date().getFullYear() - 3 },
-        // Индекс 1: Средний год (2 года назад)
-        { id: 'od_2', modelInput: 'other_deduction_2', value: 0, year: new Date().getFullYear() - 2 },
-        // Индекс 2: Самый новый год (1 год назад)
-        { id: 'od_1', modelInput: 'other_deduction_1', value: 0, year: new Date().getFullYear() - 1 }
-      ]
-    },
+      // Верхнеуровневые поля для удобства, если UI на них завязан
+      vozTekushch: userResult.vozTekushch + wifeResult.vozTekushch,
+      vozSled: userResult.vozSled + wifeResult.vozSled
+    };
+
+    console.log('=== РАСЧЁТ ДЛЯ СУПРУГОВ ЗАВЕРШЁН ===');
+    console.log('Пользователь:', userResult);
+    console.log('Жена:', wifeResult);
+    console.log('Семейные итоги:', state.calculationResults.family);
+  }
+}
