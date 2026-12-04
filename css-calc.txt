@@ -1,8 +1,210 @@
-console.log('=== ИТОГОВЫЕ ПЕРЕМЕННЫЕ ДЛЯ UI (как у менеджера) ===');
-    console.log('ВозТекущВаш      :', userResult.vozTekushch);          // Сумма возврата пользователя в текущем году
-    console.log('ВозСледВаш       :', userResult.vozSled);              // Сумма возврата пользователя в последующих годах
-    console.log('ВозТекущСупруг   :', wifeResult.vozTekushch);          // Сумма возврата жены в текущем году
-    console.log('ВозСледСупруг    :', wifeResult.vozSled);              // Сумма возврата жены в последующих годах
-    console.log('ВозMaxН (Семья)  :', vozMaxN_family);                 // Максимальная сумма возврата для семьи. За покупку недвижимости
-    console.log('ВозMaxИ (Семья)  :', vozMaxI_family);                 // Максимальная сумма возврата для семьи. За проценты по ипотеке
-    console.log('=======================================================');
+<template>
+  <div v-if="data_year!==2026" class="calculator__block padding-small grey">
+    <div class="calculator__logical-block  new">
+      <div class="calculator__result-row">
+        <div class="calculator__result-row-title-container">
+          <p v-if="!check_calculate_together">Можно вернуть в {{ new Date().getFullYear() }} году</p>
+          <p v-else>Вы можете вернуть в {{ new Date().getFullYear() }} году</p>
+        </div>
+        <p class="calculator__result-value">-</p>
+        <p class="calculator__result-value">{{format_decimal(calculationResults.vozTekushch)}} ₽</p>
+      </div>
+      <div class="calculator__result-row">
+        <div class="calculator__result-row-title-container">
+          <p>в последующих годах</p>
+        </div>
+        <p class="calculator__result-value">-</p>
+        <p class="calculator__result-value">{{format_decimal(calculationResults.vozSled)}} ₽</p>
+      </div>
+    </div>
+    <div class="calculator__logical-block new" v-if="check_calculate_together">
+      <div class="calculator__result-row">
+        <div class="calculator__result-row-title-container">
+          <p>Супруг/супруга может вернуть в 2026 году</p>
+        </div>
+        <p class="calculator__result-value">-</p>
+        <!--        <p class="calculator__result-value">{{ format_decimal(average_family_income) }} руб/мес</p>-->
+        <p class="calculator__result-value">234 000 ₽</p>
+      </div>
+      <div class="calculator__result-row">
+        <div class="calculator__result-row-title-container">
+          <p>в последующих годах</p>
+        </div>
+        <p class="calculator__result-value">-</p>
+        <!--        <p class="calculator__result-value">{{ format_decimal(average_family_income) }} руб/мес</p>-->
+        <p class="calculator__result-value">234 000 ₽</p>
+      </div>
+    </div>
+    <div class="calculator__logical-block new">
+      <div class="calculator__result-row">
+        <div class="p1-semibold ds-color-muted">Максимальная сумма возврата для семьи</div>
+      </div>
+      <div class="calculator__result-row">
+        <div class="calculator__result-row-title-container">
+          <p>За покупку недвижимости</p>
+        </div>
+        <p class="calculator__result-value">-</p>
+        <p class="calculator__result-value">{{format_decimal(calculationResults.vozMaxN)}} ₽</p>
+      </div>
+      <div class="calculator__result-row">
+        <div class="calculator__result-row-title-container">
+          <p>За проценты по ипотеке<span
+            class=" content-note aside-location always-aside class-for-tooltip-calculator js--content-note-new"
+            v-if="transfer_tooltip?.mortgageinterest?.info && check_calculate_together"
+            data-content-title="Доход семьи"
+            :data-content-text="mortgageInterestTooltipText"></span>
+
+          </p>
+
+        </div>
+        <p class="calculator__result-value">-</p>
+        <p class="calculator__result-value">{{format_decimal(calculationResults.vozMaxI)}} ₽</p>
+      </div>
+    </div>
+    <div class="calculator__logical-block new">
+      <div class="calculator__result-row-title-container">
+        <p>Сумма к возврату учитывает повышенную ставку НДФЛ с части дохода
+          <span
+            class="content-note aside-location always-aside class-for-tooltip-calculator js--content-note-new"
+            v-if="transfer_tooltip?.amountrefunded?.info"
+            data-content-title="Доход семьи"
+            :data-content-text="amountreFundedTooltipText">
+
+          </span>
+        </p>
+      </div>
+    </div>
+<!--    <div class="calculator__result-wrapper-btns" v-if="(can_share===1&&answerLink!==null && region_not===false && (allow_benifit===true || allow_benifit===null)) && !isMobilePhone()">-->
+<!--      <component-btn-download />-->
+<!--      <div class="calculator__shedule-footer-share-item calculator__shedule-footer-share-item-share"-->
+<!--           :class="(allow_benifit===null || allow_benifit === false) || some_thing_null ? 'disabled' : ''">-->
+<!--        <div class="btn_s transparent_black_border hover-green btn-icon-share-right medium"-->
+<!--             :class="(allow_benifit===null || allow_benifit === false) || some_thing_null ? 'disabled' : ''">Отправить расчёт-->
+<!--        </div>-->
+<!--        <div class="select-list__selection-window calculator__selection-window-share modal-special-styles right"-->
+<!--             ref="TooltipShare">-->
+<!--          <component-payment-list-soc />-->
+<!--        </div>-->
+<!--      </div>-->
+<!--    </div>-->
+<!--    <div class="calculator__result-wrapper-btns"-->
+<!--         v-if="(can_share===1&&answerLink!==null && region_not===false && (allow_benifit===true || allow_benifit===null)) && isMobilePhone()">-->
+<!--      <component-btn-download />-->
+<!--      <div class="calculator__shedule-footer-share-item calculator__parent-tooltip-mobile js&#45;&#45;tooltip-parent"-->
+<!--           :class="allow_benifit===null || allow_benifit === false ? 'disabled' : ''">-->
+<!--        <div class="btn_s transparent_black_border hover-green btn-icon-share-right medium" @click="openTooltipMobile"-->
+<!--             :class="(allow_benifit===null || allow_benifit === false) || some_thing_null ? 'disabled' : ''">Отправить-->
+<!--          расчёт-->
+<!--        </div>-->
+<!--        <div>-->
+<!--          <div class="select__background modal-special-background" @click="closeTooltipMobile"></div>-->
+<!--          <div-->
+<!--            class="select-list__selection-window calculator__selection-window-share modal-special-styles js&#45;&#45;openlist-body">-->
+<!--            <div class="select-list__head">-->
+<!--              <p>Отправить расчёт</p>-->
+<!--              <div class="select-list__head-close" @click="closeTooltipMobile">-->
+<!--                <svg width="10" height="10" viewbox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">-->
+<!--                  <path fill-rule="evenodd" clip-rule="evenodd"-->
+<!--                        d="M0.209209 0.209209C0.488155 -0.0697365 0.940416 -0.0697365 1.21936 0.209209L5 3.98985L8.78064 0.209209C9.05958 -0.0697365 9.51184 -0.0697365 9.79079 0.209209C10.0697 0.488155 10.0697 0.940416 9.79079 1.21936L6.01015 5L9.79079 8.78064C10.0697 9.05958 10.0697 9.51184 9.79079 9.79079C9.51184 10.0697 9.05958 10.0697 8.78064 9.79079L5 6.01015L1.21936 9.79079C0.940416 10.0697 0.488155 10.0697 0.209209 9.79079C-0.0697365 9.51184 -0.0697365 9.05958 0.209209 8.78064L3.98985 5L0.209209 1.21936C-0.0697365 0.940416 -0.0697365 0.488155 0.209209 0.209209Z"-->
+<!--                        fill="#252628"></path>-->
+<!--                </svg>-->
+<!--              </div>-->
+<!--            </div>-->
+<!--            <component-payment-list-soc />-->
+<!--          </div>-->
+<!--        </div>-->
+<!--      </div>-->
+<!--    </div>-->
+<!--    <div class="calculator__input-error mor-rep-calculators__after-sand-error" v-show="description_after_sand!==null">-->
+<!--      {{ description_after_sand }}-->
+<!--    </div>-->
+<!--    <p class="calculator__adding-information" v-if="!allow_benifit&amp;&amp;allow_benifit!==null">Пособие не может быть-->
+<!--      рассчитано, так как среднедушевой доход семьи превышает величину прожиточного минимума-->
+<!--      в вашем регионе</p>-->
+<!--    <p class="calculator__adding-information" v-if="region_not===true">Расчет отсутствует или изменился регион</p>-->
+  </div>
+  <div v-else class="calculator__block padding-small grey">
+    <p class="p1-semibold ds-color-disabled">Расчёт пока недоступен, вычет за {{year}} год можно заявить с {{year + 1}} года</p>
+  </div>
+  <div class="calculator__block padding-small grey">
+    <p class="p2-medium ds-color-primary">
+      Результат расчёта предварительный, сформирован в ознакомительных целях на
+      основе предоставленных сведений и не является официальным заключением, офертой, индивидуальной оценкой
+    </p>
+  </div>
+</template>
+<script>
+import store from "../store";
+// import necessaryMethods from '../mixin/necessaryMethods.js';
+import ComponentPaymentListSoc from "./component-payment-list-soc.vue";
+import ComponentBtnDownload from "./component-btn-download.vue";
+import contentNote from '../../../modules/content-note2';
+import { DsTooltip } from '@ringsites/ui-components'
+export default {
+  name: 'v-component-final-result',
+  props:[],
+  data(){
+    return {
+      isMobile:null,
+      isNarrow:null,
+      year:new Date().getFullYear()
+
+    }
+  },
+
+  methods:{
+    format_decimal(val)  {
+      if (val!==undefined && val!==null){
+        return new Intl.NumberFormat("ru-RU").format(Math.abs(val.toFixed(2)));
+      }
+    },
+    isMobilePhone() {
+      // Устройство с тачем И маленьким экраном → считаем смартфоном
+      const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 1;
+      const isNarrow = window.innerWidth <= 480;
+      return hasTouch && isNarrow;
+    },
+
+    //-----------------------------------------
+
+  },
+  mounted(){
+    contentNote();
+  },
+  computed:{
+    data_year() {
+      return store.getters.DATAYEAR;
+    },
+    //вот так вставлять тултипы парвильнее
+    transfer_tooltip(){
+      return store.getters.TRANSFERTOOLTIP;
+    },
+    mortgageInterestTooltipText() {
+      return this.transfer_tooltip?.mortgageinterest?.info || '';
+    },
+    amountreFundedTooltipText() {
+      return this.transfer_tooltip?.amountrefunded?.info || '';
+    },
+    check_calculate_together() {
+      return store.getters.CHECKCALCULATETOGETHER;
+    },
+    calculationResults() {
+      return store.getters.CALCULATIONRESULTS;
+    },
+  },
+  watch:{
+
+  },
+  created(){
+
+  },
+
+  components:{
+    ComponentPaymentListSoc,
+    ComponentBtnDownload,
+    DsTooltip
+  }
+};
+</script>
+<style scoped>
+</style>
