@@ -1,40 +1,372 @@
+mutationCalculateResult(state) {
+  const currentYear = new Date().getFullYear();
+
+  // ==========================================
+  // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (Без изменений)
+  // ==========================================
+  const parseLabelValue = (item, type, defaultValue) => {
+    const val = item?.additionalCoefficient?.[type]?.value;
+    if (!val) return defaultValue;
+    if (Array.isArray(val) && val.length > 0 && val[0].label) {
+      return parseFloat(String(val[0].label).replace(',', '.')) || defaultValue;
+    }
+    return parseFloat(String(val).replace(',', '.')) || defaultValue;
+  };
+
+  const getOtherDeductionForYear = (deductionsArray, year) => {
+    const found = deductionsArray?.find(od => od.year === year);
+    if (found) return Number(found.value) || 0;
+    const diff = currentYear - year;
+    const index = 3 - diff; 
+    if (index >= 0 && deductionsArray && index < deductionsArray.length) {
+      return Number(deductionsArray[index].value) || 0;
+    }
+    return 0;
+  };
+
+  const getBaseTypeWeight = (baseType) => (baseType === 'Северная' ? 2 : 1);
+
+  const getTaxBrackets = (year, isNorthern = false) => {
+    if (year <= 2024) {
+      return [
+        { segmentNumber: 1, rate: 13, upperLimit: 5000000 },
+        { segmentNumber: 2, rate: 15, upperLimit: Infinity }
+      ];
+    } else {
+      if (isNorthern) {
+        return [
+          { segmentNumber: 1, rate: 13, upperLimit: 5000000 },
+          { segmentNumber: 2, rate: 15, upperLimit: Infinity }
+        ];
+      } else {
+        return [
+          { segmentNumber: 1, rate: 13, upperLimit: 2400000 },
+          { segmentNumber: 2, rate: 15, upperLimit: 5000000 },
+          { segmentNumber: 3, rate: 18, upperLimit: 20000000 },
+          { segmentNumber: 4, rate: 20, upperLimit: 50000000 },
+          { segmentNumber: 5, rate: 22, upperLimit: Infinity }
+        ];
+      }
+    }
+  };
+
+  // ==========================================
+  // ЯДРО РАСЧЁТА (Без изменений)
+  // ==========================================
+  const calculatePersonReturns = (incomeArray, deductionsArray, checkDistrict, startVychN, startVychI) => {
+    let allSegments = [];
+
+    if (checkDistrict) {
+      incomeArray.forEach(item => {
+        const monthlySalary = Number(item.value) || 0;
+        const year = item.year;
+        if (!year) return;
+        const districtCoeff = parseLabelValue(item, 'districtCoefficient', 1);
+        const northernAllowancePercent = parseLabelValue(item, 'northernAllowance', 0);
+        const baseIncomeYear = monthlySalary * 12;
+        const northernIncomeYear = (monthlySalary * (districtCoeff - 1) + monthlySalary * (northernAllowancePercent / 100)) * 12;
+
+        if (year <= 2024) {
+          const totalIncome = baseIncomeYear + northernIncomeYear;
+          if (totalIncome > 0) {
+            const brackets = getTaxBrackets(year, false);
+            let remaining = totalIncome, prevLimit = 0;
+            for (const bracket of brackets) {
+              if (remaining <= 0) break;
+              const capacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - prevLimit;
+              const amount = Math.min(remaining, capacity);
+              allSegments.push({ year, baseType: 'Общая', rate: bracket.rate, incomeInSegment: amount, incomeAfterOtherDed: amount, otherDedUsed: 0, vis: 0, vns: 0 });
+              remaining -= amount; prevLimit = bracket.upperLimit;
+            }
+          }
+        } else {
+          if (baseIncomeYear > 0) {
+            const brackets = getTaxBrackets(year, false);
+            let remaining = baseIncomeYear, prevLimit = 0;
+            for (const bracket of brackets) {
+              if (remaining <= 0) break;
+              const capacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - prevLimit;
+              const amount = Math.min(remaining, capacity);
+              allSegments.push({ year, baseType: 'Основная', rate: bracket.rate, incomeInSegment: amount, incomeAfterOtherDed: amount, otherDedUsed: 0, vis: 0, vns: 0 });
+              remaining -= amount; prevLimit = bracket.upperLimit;
+            }
+          }
+          if (northernIncomeYear > 0) {
+            const brackets = getTaxBrackets(year, true);
+            let remaining = northernIncomeYear, prevLimit = 0;
+            for (const bracket of brackets) {
+              if (remaining <= 0) break;
+              const capacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - prevLimit;
+              const amount = Math.min(remaining, capacity);
+              allSegments.push({ year, baseType: 'Северная', rate: bracket.rate, incomeInSegment: amount, incomeAfterOtherDed: amount, otherDedUsed: 0, vis: 0, vns: 0 });
+              remaining -= amount; prevLimit = bracket.upperLimit;
+            }
+          }
+        }
+      });
+    } else {
+      incomeArray.forEach(item => {
+        const monthlyValue = Number(item.value) || 0;
+        const year = item.year;
+        if (!year) return;
+        const yearlyIncome = monthlyValue * 12;
+        if (yearlyIncome <= 0) return;
+        const brackets = getTaxBrackets(year, false);
+        let remainingIncome = yearlyIncome, previousLimit = 0;
+        for (const bracket of brackets) {
+          if (remainingIncome <= 0) break;
+          const segmentCapacity = bracket.upperLimit === Infinity ? Infinity : bracket.upperLimit - previousLimit;
+          const incomeInThisSegment = Math.min(remainingIncome, segmentCapacity);
+          allSegments.push({ year, baseType: 'Общая', rate: bracket.rate, incomeInSegment: incomeInThisSegment, incomeAfterOtherDed: incomeInThisSegment, otherDedUsed: 0, vis: 0, vns: 0 });
+          remainingIncome -= incomeInThisSegment; previousLimit = bracket.upperLimit;
+        }
+      });
+    }
+
+    const segmentsByYear = {};
+    allSegments.forEach(seg => {
+      if (!segmentsByYear[seg.year]) segmentsByYear[seg.year] = [];
+      segmentsByYear[seg.year].push(seg);
+    });
+
+    for (const yearStr in segmentsByYear) {
+      const year = Number(yearStr);
+      segmentsByYear[year].sort((a, b) => {
+        if (b.rate !== a.rate) return b.rate - a.rate;
+        return getBaseTypeWeight(a.baseType) - getBaseTypeWeight(b.baseType);
+      });
+      let remainingOtherDed = getOtherDeductionForYear(deductionsArray, year);
+      for (const seg of segmentsByYear[year]) {
+        if (remainingOtherDed <= 0) {
+          seg.incomeAfterOtherDed = seg.incomeInSegment;
+          seg.otherDedUsed = 0;
+          continue;
+        }
+        const used = Math.min(seg.incomeInSegment, remainingOtherDed);
+        seg.otherDedUsed = used;
+        seg.incomeAfterOtherDed = seg.incomeInSegment - used;
+        remainingOtherDed -= used;
+      }
+    }
+
+    const yearMaxRates = {};
+    allSegments.forEach(seg => {
+      if (!yearMaxRates[seg.year] || seg.rate > yearMaxRates[seg.year]) {
+        yearMaxRates[seg.year] = seg.rate;
+      }
+    });
+
+    allSegments.sort((a, b) => {
+      if (yearMaxRates[b.year] !== yearMaxRates[a.year]) return yearMaxRates[b.year] - yearMaxRates[a.year];
+      if (b.rate !== a.rate) return b.rate - a.rate;
+      if (getBaseTypeWeight(a.baseType) !== getBaseTypeWeight(b.baseType)) return getBaseTypeWeight(a.baseType) - getBaseTypeWeight(b.baseType);
+      return a.year - b.year;
+    });
+
+    let remMortgage = Math.max(0, startVychI);
+    let remProperty = Math.max(0, startVychN);
+
+    for (const seg of allSegments) {
+      let availableIncome = seg.incomeAfterOtherDed;
+      const useForMortgage = Math.min(availableIncome, remMortgage);
+      seg.vis = useForMortgage;
+      remMortgage -= useForMortgage;
+      availableIncome -= useForMortgage;
+
+      const useForProperty = Math.min(availableIncome, remProperty);
+      seg.vns = useForProperty;
+      remProperty -= useForProperty;
+    }
+
+    let vozTekushchI = 0, vozTekushchN = 0;
+    for (const seg of allSegments) {
+      vozTekushchI += seg.vis * (seg.rate / 100);
+      vozTekushchN += seg.vns * (seg.rate / 100);
+    }
+    vozTekushchI = Math.round(vozTekushchI);
+    vozTekushchN = Math.round(vozTekushchN);
+
+    return {
+      segments: allSegments,
+      vozTekushchI,
+      vozMaxI: vozTekushchI + Math.round(remMortgage * 0.13),
+      vozTekushchN,
+      vozMaxN: vozTekushchN + Math.round(remProperty * 0.13),
+      vozTekushch: vozTekushchI + vozTekushchN,
+      vozSled: Math.round(remMortgage * 0.13) + Math.round(remProperty * 0.13),
+      remMortgage,
+      remProperty
+    };
+  };
+
+  // ==========================================
+  // ОСНОВНАЯ ЛОГИКА МУТАЦИИ
+  // ==========================================
+  if (!state.check_calculate_together) {
+    // --- РЕЖИМ: ОДИН ЧЕЛОВЕК ---
+    const cost_estate_after_using_funds = state.apartment_price - state.funds_used;
+    let available_amount_property_deduction = 0;
+    
+    if (cost_estate_after_using_funds >= state.max_deduction_estate) {
+      available_amount_property_deduction = state.max_deduction_estate - (Number(state.previousPaymentsMan.receive_this_and_other_objects) || 0);
+    } else {
+      available_amount_property_deduction = Math.min(
+        cost_estate_after_using_funds,
+        state.max_deduction_estate - (Number(state.previousPaymentsMan.receive_other_objects) || 0)
+      ) - (Number(state.previousPaymentsMan.receive_this_objects) || 0);
+    }
+    available_amount_property_deduction = Math.max(0, available_amount_property_deduction);
+
+    let available_amount_mortgage_interest = 0;
+    if (state.interest_paid > 0) {
+      available_amount_mortgage_interest = state.interest_paid - (Number(state.previousPaymentsMan.for_mortgage_interest) || 0);
+    }
+    available_amount_mortgage_interest = Math.max(0, available_amount_mortgage_interest);
+
+    const personResult = calculatePersonReturns(
+      state.array_all_income_period_man,
+      state.previousPaymentsMan.otherDeductions,
+      state.check_district_coefficient_man,
+      available_amount_property_deduction,
+      available_amount_mortgage_interest
+    );
+
+    state.calculationResults = {
+      isTogether: false,
+      ...personResult, // Сохраняем старые поля для совместимости
+      // НОВЫЙ УНИФИЦИРОВАННЫЙ БЛОК ДЛЯ ШАБЛОНА
+      display: {
+        vozTekushchMain: personResult.vozTekushch,
+        vozSledMain: personResult.vozSled,
+        vozTekushchSpouse: 0,
+        vozSledSpouse: 0,
+        vozMaxN: personResult.vozMaxN,
+        vozMaxI: personResult.vozMaxI
+      }
+    };
+
+  } else {
+    // --- РЕЖИМ: ВМЕСТЕ С СУПРУГОЙ ---
+    const userPrev = state.previousPaymentsMan || {};
+    const wifePrev = state.previousPaymentsWife || { 
+      receive_this_and_other_objects: 0, receive_this_objects: 0, 
+      receive_other_objects: 0, for_mortgage_interest: 0, otherDeductions: [] 
+    };
+
+    const costEstate = state.apartment_price - state.funds_used;
+    const maxDedEstate = state.max_deduction_estate || 2000000;
+
+    let vychN_vash = 0;
+    if (costEstate >= maxDedEstate * 2) {
+      vychN_vash = maxDedEstate - (Number(userPrev.receive_this_and_other_objects) || 0);
+    } else {
+      vychN_vash = Math.min(
+        costEstate - (Number(wifePrev.receive_this_objects) || 0),
+        maxDedEstate - (Number(userPrev.receive_other_objects) || 0)
+      ) - (Number(userPrev.receive_this_objects) || 0);
+    }
+    vychN_vash = Math.max(0, vychN_vash);
+
+    let vychN_wife = 0;
+    if (costEstate >= maxDedEstate * 2) {
+      vychN_wife = maxDedEstate - ((Number(wifePrev.receive_this_objects) || 0) + (Number(wifePrev.receive_other_objects) || 0));
+    } else {
+      vychN_wife = Math.min(
+        costEstate - (Number(userPrev.receive_this_objects) || 0) - vychN_vash,
+        maxDedEstate - (Number(wifePrev.receive_other_objects) || 0)
+      ) - (Number(wifePrev.receive_this_objects) || 0);
+    }
+    vychN_wife = Math.max(0, vychN_wife);
+
+    let vychI = ((Number(state.interest_paid) || 0) - ((Number(userPrev.for_mortgage_interest) || 0) + (Number(wifePrev.for_mortgage_interest) || 0))) / 2;
+    vychI = Math.max(0, vychI);
+
+    const userResult = calculatePersonReturns(
+      state.array_all_income_period_man,
+      userPrev.otherDeductions,
+      state.check_district_coefficient_man,
+      vychN_vash,
+      vychI
+    );
+
+    const wifeResult = calculatePersonReturns(
+      state.array_all_income_period_wife,
+      wifePrev.otherDeductions,
+      state.check_district_coefficient_wife,
+      vychN_wife,
+      vychI
+    );
+
+    const vozMaxN_family = userResult.vozMaxN + wifeResult.vozMaxN;
+    const vozMaxI_family = userResult.vozMaxI + wifeResult.vozMaxI;
+
+    state.calculationResults = {
+      isTogether: true,
+      user: userResult,
+      wife: wifeResult,
+      family: { vozMaxN: vozMaxN_family, vozMaxI: vozMaxI_family },
+      // Сохраняем старые поля для совместимости (суммарные)
+      vozTekushch: userResult.vozTekushch + wifeResult.vozTekushch,
+      vozSled: userResult.vozSled + wifeResult.vozSled,
+      vozMaxN: vozMaxN_family,
+      vozMaxI: vozMaxI_family,
+      // НОВЫЙ УНИФИЦИРОВАННЫЙ БЛОК ДЛЯ ШАБЛОНА
+      display: {
+        vozTekushchMain: userResult.vozTekushch,
+        vozSledMain: userResult.vozSled,
+        vozTekushchSpouse: wifeResult.vozTekushch,
+        vozSledSpouse: wifeResult.vozSled,
+        vozMaxN: vozMaxN_family,
+        vozMaxI: vozMaxI_family
+      }
+    };
+  }
+}
+
+--------------------------------------
+
 <template>
   <div v-if="data_year!==2026" class="calculator__block padding-small grey">
-    <div class="calculator__logical-block  new">
+    <div class="calculator__logical-block new">
       <div class="calculator__result-row">
         <div class="calculator__result-row-title-container">
           <p v-if="!check_calculate_together">Можно вернуть в {{ new Date().getFullYear() }} году</p>
           <p v-else>Вы можете вернуть в {{ new Date().getFullYear() }} году</p>
         </div>
         <p class="calculator__result-value">-</p>
-        <p class="calculator__result-value">{{format_decimal(calculationResults.vozTekushch)}} ₽</p>
+        <!-- ИЗМЕНЕНО: используем display.vozTekushchMain -->
+        <p class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozTekushchMain) }} ₽</p>
       </div>
       <div class="calculator__result-row">
         <div class="calculator__result-row-title-container">
           <p>в последующих годах</p>
         </div>
         <p class="calculator__result-value">-</p>
-        <p class="calculator__result-value">{{format_decimal(calculationResults.vozSled)}} ₽</p>
+        <!-- ИЗМЕНЕНО: используем display.vozSledMain -->
+        <p class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozSledMain) }} ₽</p>
       </div>
     </div>
+    
     <div class="calculator__logical-block new" v-if="check_calculate_together">
       <div class="calculator__result-row">
         <div class="calculator__result-row-title-container">
-          <p>Супруг/супруга может вернуть в 2026 году</p>
+          <!-- ИЗМЕНЕНО: динамический год вместо 2026 -->
+          <p>Супруг/супруга может вернуть в {{ new Date().getFullYear() }} году</p>
         </div>
         <p class="calculator__result-value">-</p>
-        <!--        <p class="calculator__result-value">{{ format_decimal(average_family_income) }} руб/мес</p>-->
-        <p class="calculator__result-value">234 000 ₽</p>
+        <!-- ИЗМЕНЕНО: используем display.vozTekushchSpouse -->
+        <p class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozTekushchSpouse) }} ₽</p>
       </div>
       <div class="calculator__result-row">
         <div class="calculator__result-row-title-container">
           <p>в последующих годах</p>
         </div>
         <p class="calculator__result-value">-</p>
-        <!--        <p class="calculator__result-value">{{ format_decimal(average_family_income) }} руб/мес</p>-->
-        <p class="calculator__result-value">234 000 ₽</p>
+        <!-- ИЗМЕНЕНО: используем display.vozSledSpouse -->
+        <p class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozSledSpouse) }} ₽</p>
       </div>
     </div>
+    
     <div class="calculator__logical-block new">
       <div class="calculator__result-row">
         <div class="p1-semibold ds-color-muted">Максимальная сумма возврата для семьи</div>
@@ -44,23 +376,24 @@
           <p>За покупку недвижимости</p>
         </div>
         <p class="calculator__result-value">-</p>
-        <p class="calculator__result-value">{{format_decimal(calculationResults.vozMaxN)}} ₽</p>
+        <!-- ИЗМЕНЕНО: используем display.vozMaxN для единообразия -->
+        <p class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozMaxN) }} ₽</p>
       </div>
       <div class="calculator__result-row">
         <div class="calculator__result-row-title-container">
           <p>За проценты по ипотеке<span
-            class=" content-note aside-location always-aside class-for-tooltip-calculator js--content-note-new"
+            class="content-note aside-location always-aside class-for-tooltip-calculator js--content-note-new"
             v-if="transfer_tooltip?.mortgageinterest?.info && check_calculate_together"
             data-content-title="Доход семьи"
             :data-content-text="mortgageInterestTooltipText"></span>
-
           </p>
-
         </div>
         <p class="calculator__result-value">-</p>
-        <p class="calculator__result-value">{{format_decimal(calculationResults.vozMaxI)}} ₽</p>
+        <!-- ИЗМЕНЕНО: используем display.vozMaxI для единообразия -->
+        <p class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozMaxI) }} ₽</p>
       </div>
     </div>
+    
     <div class="calculator__logical-block new">
       <div class="calculator__result-row-title-container">
         <p>Сумма к возврату учитывает повышенную ставку НДФЛ с части дохода
@@ -69,63 +402,16 @@
             v-if="transfer_tooltip?.amountrefunded?.info"
             data-content-title="Доход семьи"
             :data-content-text="amountreFundedTooltipText">
-
           </span>
         </p>
       </div>
     </div>
-<!--    <div class="calculator__result-wrapper-btns" v-if="(can_share===1&&answerLink!==null && region_not===false && (allow_benifit===true || allow_benifit===null)) && !isMobilePhone()">-->
-<!--      <component-btn-download />-->
-<!--      <div class="calculator__shedule-footer-share-item calculator__shedule-footer-share-item-share"-->
-<!--           :class="(allow_benifit===null || allow_benifit === false) || some_thing_null ? 'disabled' : ''">-->
-<!--        <div class="btn_s transparent_black_border hover-green btn-icon-share-right medium"-->
-<!--             :class="(allow_benifit===null || allow_benifit === false) || some_thing_null ? 'disabled' : ''">Отправить расчёт-->
-<!--        </div>-->
-<!--        <div class="select-list__selection-window calculator__selection-window-share modal-special-styles right"-->
-<!--             ref="TooltipShare">-->
-<!--          <component-payment-list-soc />-->
-<!--        </div>-->
-<!--      </div>-->
-<!--    </div>-->
-<!--    <div class="calculator__result-wrapper-btns"-->
-<!--         v-if="(can_share===1&&answerLink!==null && region_not===false && (allow_benifit===true || allow_benifit===null)) && isMobilePhone()">-->
-<!--      <component-btn-download />-->
-<!--      <div class="calculator__shedule-footer-share-item calculator__parent-tooltip-mobile js&#45;&#45;tooltip-parent"-->
-<!--           :class="allow_benifit===null || allow_benifit === false ? 'disabled' : ''">-->
-<!--        <div class="btn_s transparent_black_border hover-green btn-icon-share-right medium" @click="openTooltipMobile"-->
-<!--             :class="(allow_benifit===null || allow_benifit === false) || some_thing_null ? 'disabled' : ''">Отправить-->
-<!--          расчёт-->
-<!--        </div>-->
-<!--        <div>-->
-<!--          <div class="select__background modal-special-background" @click="closeTooltipMobile"></div>-->
-<!--          <div-->
-<!--            class="select-list__selection-window calculator__selection-window-share modal-special-styles js&#45;&#45;openlist-body">-->
-<!--            <div class="select-list__head">-->
-<!--              <p>Отправить расчёт</p>-->
-<!--              <div class="select-list__head-close" @click="closeTooltipMobile">-->
-<!--                <svg width="10" height="10" viewbox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">-->
-<!--                  <path fill-rule="evenodd" clip-rule="evenodd"-->
-<!--                        d="M0.209209 0.209209C0.488155 -0.0697365 0.940416 -0.0697365 1.21936 0.209209L5 3.98985L8.78064 0.209209C9.05958 -0.0697365 9.51184 -0.0697365 9.79079 0.209209C10.0697 0.488155 10.0697 0.940416 9.79079 1.21936L6.01015 5L9.79079 8.78064C10.0697 9.05958 10.0697 9.51184 9.79079 9.79079C9.51184 10.0697 9.05958 10.0697 8.78064 9.79079L5 6.01015L1.21936 9.79079C0.940416 10.0697 0.488155 10.0697 0.209209 9.79079C-0.0697365 9.51184 -0.0697365 9.05958 0.209209 8.78064L3.98985 5L0.209209 1.21936C-0.0697365 0.940416 -0.0697365 0.488155 0.209209 0.209209Z"-->
-<!--                        fill="#252628"></path>-->
-<!--                </svg>-->
-<!--              </div>-->
-<!--            </div>-->
-<!--            <component-payment-list-soc />-->
-<!--          </div>-->
-<!--        </div>-->
-<!--      </div>-->
-<!--    </div>-->
-<!--    <div class="calculator__input-error mor-rep-calculators__after-sand-error" v-show="description_after_sand!==null">-->
-<!--      {{ description_after_sand }}-->
-<!--    </div>-->
-<!--    <p class="calculator__adding-information" v-if="!allow_benifit&amp;&amp;allow_benifit!==null">Пособие не может быть-->
-<!--      рассчитано, так как среднедушевой доход семьи превышает величину прожиточного минимума-->
-<!--      в вашем регионе</p>-->
-<!--    <p class="calculator__adding-information" v-if="region_not===true">Расчет отсутствует или изменился регион</p>-->
   </div>
+  
   <div v-else class="calculator__block padding-small grey">
     <p class="p1-semibold ds-color-disabled">Расчёт пока недоступен, вычет за {{year}} год можно заявить с {{year + 1}} года</p>
   </div>
+  
   <div class="calculator__block padding-small grey">
     <p class="p2-medium ds-color-primary">
       Результат расчёта предварительный, сформирован в ознакомительных целях на
@@ -133,78 +419,3 @@
     </p>
   </div>
 </template>
-<script>
-import store from "../store";
-// import necessaryMethods from '../mixin/necessaryMethods.js';
-import ComponentPaymentListSoc from "./component-payment-list-soc.vue";
-import ComponentBtnDownload from "./component-btn-download.vue";
-import contentNote from '../../../modules/content-note2';
-import { DsTooltip } from '@ringsites/ui-components'
-export default {
-  name: 'v-component-final-result',
-  props:[],
-  data(){
-    return {
-      isMobile:null,
-      isNarrow:null,
-      year:new Date().getFullYear()
-
-    }
-  },
-
-  methods:{
-    format_decimal(val)  {
-      if (val!==undefined && val!==null){
-        return new Intl.NumberFormat("ru-RU").format(Math.abs(val.toFixed(2)));
-      }
-    },
-    isMobilePhone() {
-      // Устройство с тачем И маленьким экраном → считаем смартфоном
-      const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 1;
-      const isNarrow = window.innerWidth <= 480;
-      return hasTouch && isNarrow;
-    },
-
-    //-----------------------------------------
-
-  },
-  mounted(){
-    contentNote();
-  },
-  computed:{
-    data_year() {
-      return store.getters.DATAYEAR;
-    },
-    //вот так вставлять тултипы парвильнее
-    transfer_tooltip(){
-      return store.getters.TRANSFERTOOLTIP;
-    },
-    mortgageInterestTooltipText() {
-      return this.transfer_tooltip?.mortgageinterest?.info || '';
-    },
-    amountreFundedTooltipText() {
-      return this.transfer_tooltip?.amountrefunded?.info || '';
-    },
-    check_calculate_together() {
-      return store.getters.CHECKCALCULATETOGETHER;
-    },
-    calculationResults() {
-      return store.getters.CALCULATIONRESULTS;
-    },
-  },
-  watch:{
-
-  },
-  created(){
-
-  },
-
-  components:{
-    ComponentPaymentListSoc,
-    ComponentBtnDownload,
-    DsTooltip
-  }
-};
-</script>
-<style scoped>
-</style>
