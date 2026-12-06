@@ -1,305 +1,9 @@
-<div class="calculator__row small-margin" v-if="data_year!==new Date().getFullYear()">
-      <div class="calculator__row-title-container">
-        <p class="calculator__row-title" :class="check_calculate_together ? 'small' : ''">Предыдущие вычеты</p>
-      </div>
-
-      <div class="calculator__grid-column two-column">
-        <div class="input-story-container"
-             v-if="(!check_calculate_together && apartment_price - funds_used >= currentAmountEstate) ||
-             (check_calculate_together && apartment_price - funds_used >= (currentAmountEstate * 2))">
-          <div class="calc-tax-deduc-new__block-subtitle small-grey">
-            <p>За покупку недвижимости</p>
-          </div>
-          <!--Если выполняется услове описанное в тз Стоимость недвижимости - Сумма использованных средств гос. поддержки больше  Максимальной суммы вычета за недвижимость-->
-          <DsInput
-            class="height-56"
-            v-model="previousPayments.receive_this_and_other_objects"
-            :label="'Полученный по этому и другим объектам, ₽'"
-            preset="amount"
-            labelPosition="inside"
-            :unit="''"
-            :hint="''"
-            :maxlength="100"
-            :autocomplete="'off'"
-          />
-        </div>
-        <div class="input-story-container"
-             v-if="(!check_calculate_together && apartment_price - funds_used < currentAmountEstate) ||
-             (check_calculate_together && apartment_price - funds_used < (currentAmountEstate * 2))">
-          <div class="calc-tax-deduc-new__block-subtitle small-grey">
-            <p>За покупку недвижимости</p>
-          </div>
-          <DsInput
-            class="height-56"
-            v-model="previousPayments.receive_this_objects"
-            :label="'Полученный по этому объекту, ₽'"
-            preset="amount"
-            labelPosition="inside"
-            :unit="''"
-            :hint="''"
-            :maxlength="100"
-            :autocomplete="'off'"
-          />
-        </div>
-
-        <div class="input-story-container display-flex"
-             v-if="(!check_calculate_together && apartment_price - funds_used < currentAmountEstate) ||
-             (check_calculate_together && apartment_price - funds_used < (currentAmountEstate * 2))">
-          <DsInput
-            class="height-56"
-            v-model="previousPayments.receive_other_objects"
-            :label="'Полученный по другим объектам, ₽'"
-            preset="amount"
-            labelPosition="inside"
-            :unit="''"
-            :hint="''"
-            :maxlength="100"
-            :autocomplete="'off'"
-          />
-        </div>
-
-
-        <div v-if="interest_paid!==0&&interest_paid!==''" class="input-story-container">
-          <div class="calc-tax-deduc-new__block-subtitle small-grey">
-            <p>За проценты по ипотеке</p>
-          </div>
-          <DsInput
-            class="height-56"
-            v-model="previousPayments.for_mortgage_interest"
-            :label="'Полученный по этому объекту, ₽'"
-            preset="amount"
-            labelPosition="inside"
-            :unit="''"
-            :hint="''"
-            :maxlength="100"
-            :autocomplete="'off'"
-          />
-        </div>
-
-      </div>
-      <div class="calculator__row small-margin">
-        <div class="calc-tax-deduc-new__block-subtitle small-grey">
-          <p>Другие вычеты. Например, на лечение или обучение</p>
-        </div>
-        <div class="calc-tax-deduc-new__row-grid-auto-column" v-if="visibleOtherDeductions.length > 0">
-          <div
-            v-for="(item, index) in visibleOtherDeductions"
-            :key="item.id"
-            class="input-story-container"
-          >
-            <DsInput
-              class="height-56"
-              v-model="item.value"
-              :label="'Другие вычеты за ' + (new Date().getFullYear() - (index + 1)) + ' год, ₽'"
-              preset="amount"
-              labelPosition="inside"
-              :unit="''"
-              :maxlength="100"
-              :autocomplete="'off'"
-            />
-          </div>
-        </div>
-      </div>
-
-    </div>
-
-<script>
-import { usePreviousPaymentsSync } from '../composible/usePreviousPaymentsSync';
-setup() {
-    // Создаем реактивный объект с лимитами
-    const previousPaymentsLimits = computed(() => {
-      const apartmentPrice = Number(store.getters.APARTMENTPRICE) || 0;
-      const fundsUsed = Number(store.getters.FUNDSUSED) || 0;
-      const interestPaid = Number(store.getters.INTERESTPAID) || 0;
-      const dataYear = store.getters.DATAYEAR;
-      const maxDeductionEstate = store.getters.MAXDEDUCTIONAMOUNTESTATE || [];
-
-      const getMaxAmountEstate = (year, limits) => {
-        if (!year || !limits || !Array.isArray(limits)) return 0;
-        const numericYear = Number(year);
-        const rule = limits.find((item) => {
-          const start = Number(item.begin);
-          const end = item.end === "" || item.end === null || item.end === undefined ? Infinity : Number(item.end);
-          return numericYear >= start && numericYear <= end;
-        });
-        return rule ? Number(rule.maxAmount) : 0;
-      };
-
-      const currentAmountEstate = getMaxAmountEstate(dataYear, maxDeductionEstate);
-
-      return {
-        receive_this_and_other_objects: currentAmountEstate,
-        receive_this_objects: Math.max(0, Math.min(apartmentPrice - fundsUsed, currentAmountEstate)),
-        receive_other_objects: currentAmountEstate,
-        for_mortgage_interest: interestPaid
-      };
-    });
-
-    const { previousPayments } = usePreviousPaymentsSync(
-      'ActionInputPreviousPaymentsMan',
-      'PREVIOUSPAYMENTSMAN', // Убедитесь, что имя геттера в сторе именно такое (обычно в верхнем регистре)
-      previousPaymentsLimits
-    );
-
-    return {
-      previousPayments
-    };
-  },
-
-methods: {
-    getDisplayYear(index) {
-      const totalItems = this.visibleBlockIncomePeriod.length;
-      // Формула: последний год в исходном массиве минус текущий index
-      return this.data_year + (totalItems - 1 - index);
-    },
-
-    //метод для получения текущей Максимальной суммы вычета за недвижимость, которая приходит от бэк
-    getMaxAmountEstate (year, limits){
-      if (!year || !limits || !Array.isArray(limits)) return 0;
-
-      const numericYear = Number(year);
-
-      const rule = limits.find((item) => {
-        const start = Number(item.begin);
-        // Если end пустой, null или undefined, считаем его бесконечностью
-        const end = item.end === "" || item.end === null || item.end === undefined
-          ? Infinity
-          : Number(item.end);
-
-        return numericYear >= start && numericYear <= end;
-      });
-
-      return rule ? Number(rule.maxAmount) : 0;
-    },
-    // возвращает объект с лимитами для каждого поля
-    getPreviousPaymentsLimits() {
-      const currentAmountEstate = this.currentAmountEstate;
-      const apartmentPrice = this.apartment_price;
-      const fundsUsed = this.funds_used;
-      const interestPaid = this.interest_paid;
-
-      return {
-        // Максимум = currentAmountEstate
-        receive_this_and_other_objects: currentAmountEstate,
-
-        // Максимум = min(apartment_price - funds_used, currentAmountEstate)
-        receive_this_objects: Math.min(apartmentPrice - fundsUsed, currentAmountEstate),
-
-        // Максимум = currentAmountEstate
-        receive_other_objects: currentAmountEstate,
-
-        // Максимум = interest_paid
-        for_mortgage_interest: interestPaid
-      };
-    }
-  },
-  computed: {
-    apartment_price() {
-      return store.getters.APARTMENTPRICE;
-    },
-    funds_used() {
-      return store.getters.FUNDSUSED;
-    },
-    check_calculate_together() {
-      return store.getters.CHECKCALCULATETOGETHER;
-    },
-    max_deduction_amount_estate() {
-      return store.getters.MAXDEDUCTIONAMOUNTESTATE;
-    },
-    data_year() {
-      return store.getters.DATAYEAR;
-    },
-
-    //текущая Максимальная сумма вычета за недвижимость, которая приходит от бэк
-    currentAmountEstate(){
-      return this.getMaxAmountEstate(this.data_year, this.max_deduction_amount_estate);
-    },
-
-
-
-    array_all_income_period() {
-      return store.getters.ARRAYALLINCOMEPERIODMAN;
-    },
-    visibleBlockIncomePeriod() {
-      const activeIndex = this.array_all_income_period.findIndex(tab => tab.isActive === true);
-      if (activeIndex === -1) return [];
-      const startIndex = this.array_all_income_period.length - 1 - activeIndex;
-      return this.array_all_income_period.slice(startIndex);
-    },
-
-    visibleBlockIncomePeriodReversed() {
-      return this.visibleBlockIncomePeriod.slice().reverse();
-    },
-
-    visibleOtherDeductions() {
-      const visibleYearsCount = this.visibleBlockIncomePeriodReversed.length;
-      const allDeductions = this.previousPayments.otherDeductions || [];
-
-      // 1. Переворачиваем массив, чтобы самый новый год (индекс 2) стал первым
-      const reversedDeductions = [...allDeductions].reverse();
-
-      // 2. Берем только нужное количество с начала (это будут самые новые годы)
-      // Например, если нужно 2 года, вернет [2025, 2024]
-      return reversedDeductions.slice(0, visibleYearsCount);
-    },
-    check_district_coefficient() {
-      return store.getters.CHECKDISTRICTCOEFFICIENTMAN;
-    },
-    interest_paid() {
-      return store.getters.INTERESTPAID
-    },
-    previousPaymentsMan() {
-      return store.getters.PREVIOUSPAYMENTSMAN
-    }
-
-  },
-
-store
-previousPaymentsMan: {
-      receive_this_and_other_objects: 0,
-      receive_this_objects: 0,
-      receive_other_objects: 0,
-      for_mortgage_interest: 0,
-      otherDeductions: [
-        // Индекс 0: Самый старый год (3 года назад)
-        { id: 'od_3', modelInput: 'other_deduction_3', value: 0, year: new Date().getFullYear() - 3 },
-        // Индекс 1: Средний год (2 года назад)
-        { id: 'od_2', modelInput: 'other_deduction_2', value: 0, year: new Date().getFullYear() - 2 },
-        // Индекс 2: Самый новый год (1 год назад)
-        { id: 'od_1', modelInput: 'other_deduction_1', value: 0, year: new Date().getFullYear() - 1 }
-      ]
-    },
-
-previousPaymentsWife:{
-      receive_this_and_other_objects: 0, //то же что равно 0,
-      receive_this_objects : 0,
-      receive_other_objects: 0, //то же что равно 0,
-      for_mortgage_interest: 0, //то же что равно 0,
-      otherDeductions: [
-        // Индекс 0: Самый старый год (3 года назад)
-        { id: 'od_3', modelInput: 'other_deduction_3', value: 0, year: new Date().getFullYear() - 3 },
-        // Индекс 1: Средний год (2 года назад)
-        { id: 'od_2', modelInput: 'other_deduction_2', value: 0, year: new Date().getFullYear() - 2 },
-        // Индекс 2: Самый новый год (1 год назад)
-        { id: 'od_1', modelInput: 'other_deduction_1', value: 0, year: new Date().getFullYear() - 1 }
-      ]
-    },
-
-getters:{
-    PREVIOUSPAYMENTSMAN(state) {
-      return state.previousPaymentsMan
-    },
-    PREVIOUSPAYMENTSWIFE(state) {
-      return state.previousPaymentsWife
-    },
-
-
 /* eslint-disable */
 import { ref, watch, onBeforeUnmount, nextTick } from 'vue';
 import store from "../store";
 import { debounce } from "../../../modules/debounce";
 
-export function usePreviousPaymentsSync(actionName, storeGetterName, limitsComputed) {
+export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsComputed, spouseGetterName = null) {
   const previousPayments = ref({
     receive_this_and_other_objects: '',
     receive_this_objects: '',
@@ -312,7 +16,6 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
   const skipNextWatch = ref(true);
   const isSanitizing = ref(false);
 
-  // 1. Debounce функция
   const debouncedUpdate = debounce((newFields) => {
     if (skipNextWatch.value || !isInitialized.value) return;
 
@@ -327,8 +30,8 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
       receive_other_objects: cleanValue(newFields.receive_other_objects),
       for_mortgage_interest: cleanValue(newFields.for_mortgage_interest),
       otherDeductions: (newFields.otherDeductions || []).map(item => ({
-        ...item, // Берем ВСЕ свойства исходного объекта (year, id, modelInput)
-        value: cleanValue(item.value) // И безопасно перезаписываем только value
+        ...item,
+        value: cleanValue(item.value)
       }))
     };
 
@@ -342,12 +45,15 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
     return Number(val).toLocaleString('ru-RU');
   };
 
-  // 2. РЕАКТИВНАЯ инициализация из стора
+  // Вспомогательная функция для получения чистого числа из строки стора (с пробелами или без)
+  const getCleanNumber = (val) => {
+    return parseFloat(String(val || '').replace(/\s/g, '')) || 0;
+  };
+
   watch(
     () => store.getters[storeGetterName],
     (newVal) => {
       if (!newVal) return;
-
       skipNextWatch.value = true;
 
       previousPayments.value = {
@@ -369,16 +75,38 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
     { immediate: true, deep: true }
   );
 
-  // 3. Ядро проверки лимитов и исправления курсора
   const applyLimits = (newFields) => {
     if (!isInitialized.value || isSanitizing.value) return false;
 
-    const limits = limitsComputed.value;
+    // 1. Берем базовые лимиты
+    let limits = { ...baseLimitsComputed.value };
+
+    // 2. 🔥 ЕСЛИ РАСЧЕТ ВМЕСТЕ, ПЕРЕСЧИТЫВАЕМ ЛИМИТ КАК "ОСТАТОК"
+    if (spouseGetterName && store.getters.CHECKCALCULATETOGETHER) {
+      const spouseData = store.getters[spouseGetterName] || {};
+      
+      const spousePropertyUsed = getCleanNumber(spouseData.receive_this_objects);
+      const spouseInterestUsed = getCleanNumber(spouseData.for_mortgage_interest);
+
+      // Общий лимит (который пришел из baseLimitsComputed) минус то, что уже занял супруг
+      // Math.max(0, ...) гарантирует, что лимит не станет отрицательным, если супруг уже превысил общую сумму
+      limits.receive_this_objects = Math.max(0, limits.receive_this_objects - spousePropertyUsed);
+      limits.for_mortgage_interest = Math.max(0, limits.for_mortgage_interest - spouseInterestUsed);
+    }
+
     let needsCorrection = false;
     const correctedFields = JSON.parse(JSON.stringify(newFields));
 
     const checkFlat = (key, maxLimit) => {
-      if (!maxLimit || maxLimit <= 0) return;
+      if (!maxLimit || maxLimit <= 0) {
+        // Если лимит 0, а пользователь что-то ввел, обнуляем
+        const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
+        if (cleanStr !== '' && !isNaN(parseFloat(cleanStr))) {
+            correctedFields[key] = '';
+            needsCorrection = true;
+        }
+        return;
+      }
       const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
       const num = parseFloat(cleanStr);
       if (!isNaN(num) && num > maxLimit) {
@@ -407,11 +135,9 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
       isSanitizing.value = true;
       skipNextWatch.value = true;
 
-      // Обновляем реактивную модель Vue
       Object.assign(previousPayments.value, correctedFields);
 
       nextTick(() => {
-        // 🔥 НАДЕЖНЫЙ ПОИСК АКТИВНОГО ИНПУТА
         let target = document.activeElement;
         if (target && target.tagName !== 'INPUT') {
           target = target.querySelector('input') || (target.parentElement && target.parentElement.querySelector('input'));
@@ -420,9 +146,7 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
         if (target && typeof target.setSelectionRange === 'function') {
           let correctedValueForActiveInput = null;
 
-          // 🔥 ПРОСТАЯ И НАДЕЖНАЯ ПРОВЕРКА:
-          // Мы ищем поле, которое БЫЛО изменено нашей логикой коррекции.
-          // Поскольку пользователь печатает только в одном поле, это и есть нужное нам поле.
+          // 🔥 ЗОЛОТАЯ ПРОВЕРКА: ищем поле, которое БЫЛО изменено логикой коррекции
           const flatKeys = ['receive_this_and_other_objects', 'receive_this_objects', 'receive_other_objects', 'for_mortgage_interest'];
           for (const key of flatKeys) {
             if (correctedFields[key] !== newFields[key]) {
@@ -440,7 +164,7 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
             }
           }
 
-          // ⭐ МАГИЯ ИСПРАВЛЕНИЯ КУРСОРА (применяется, если мы нашли исправленное значение)
+          // ⭐ МАГИЯ ИСПРАВЛЕНИЯ КУРСОРА
           if (correctedValueForActiveInput) {
             target.value = correctedValueForActiveInput;
             target.focus();
@@ -453,17 +177,15 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
         isSanitizing.value = false;
         skipNextWatch.value = false;
       });
-      return true;
+      return true; 
     }
-    return false;
+    return false; 
   };
 
-  // 4. Следим за вводом пользователя
   watch(
     () => previousPayments.value,
     (newFields) => {
       if (skipNextWatch.value || !isInitialized.value || isSanitizing.value) return;
-
       const wasCorrected = applyLimits(newFields);
       if (!wasCorrected) {
         debouncedUpdate(newFields);
@@ -472,9 +194,9 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
     { deep: true }
   );
 
-  // 5. Следим за изменением самих лимитов (например, смена года)
+  // Следим за изменением лимитов (включая изменение данных супруга или галочки "Рассчитать вместе")
   watch(
-    limitsComputed,
+    () => [baseLimitsComputed.value, store.getters.CHECKCALCULATETOGETHER, spouseGetterName ? store.getters[spouseGetterName] : null],
     () => {
       if (isInitialized.value) {
         applyLimits(previousPayments.value);
@@ -490,13 +212,50 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, limitsCompu
   return { previousPayments };
 }
 
+--------------------
 
+// ... внутри setup() компонента component-income-man.vue
 
+    const previousPaymentsLimits = computed(() => {
+      const apartmentPrice = Number(store.getters.APARTMENTPRICE) || 0;
+      const fundsUsed = Number(store.getters.FUNDSUSED) || 0;
+      const interestPaid = Number(store.getters.INTERESTPAID) || 0;
+      const dataYear = store.getters.DATAYEAR;
+      const maxDeductionEstate = store.getters.MAXDEDUCTIONAMOUNTESTATE || [];
 
-Если установлена галка в чекбоксе "Рассчитать вместе с супругом/супругой", то сумма значений в этом поле в блоках "Ваши данные" и "Данные супруга/супруги" не должна превышать значение (Стоимость недвижимости - Сумма использованных средств гос. поддержки)
+      const getMaxAmountEstate = (year, limits) => {
+        if (!year || !limits || !Array.isArray(limits)) return 0;
+        const numericYear = Number(year);
+        const rule = limits.find((item) => {
+          const start = Number(item.begin);
+          const end = item.end === "" || item.end === null || item.end === undefined ? Infinity : Number(item.end);
+          return numericYear >= start && numericYear <= end;
+        });
+        return rule ? Number(rule.maxAmount) : 0;
+      };
 
-Если выбран чекбокс "Рассчитать вместе с супругом/супругой", то сумма значений в полях  "Вычет за проценты по ипотеке, ₽" в блоках "Ваши данные" и "Данные супруга/супруги" не может быть больше значения, указанного в поле "Сумма уплаченных процентов по ипотеке, ₽"
+      const currentAmountEstate = getMaxAmountEstate(dataYear, maxDeductionEstate);
+      
+      // Это ОБЩИЕ максимальные лимиты по ТЗ
+      const totalPropertyLimit = Math.max(0, Math.min(apartmentPrice - fundsUsed, currentAmountEstate));
+      const totalInterestLimit = interestPaid;
 
---------------
+      return {
+        receive_this_and_other_objects: currentAmountEstate,
+        receive_this_objects: totalPropertyLimit,       // <-- Передаем ОБЩИЙ лимит, компосабл сам вычтет долю жены
+        receive_other_objects: currentAmountEstate,
+        for_mortgage_interest: totalInterestLimit       // <-- Передаем ОБЩИЙ лимит, компосабл сам вычтет долю жены
+      };
+    });
 
-Если выбран чекбокс "Рассчитать вместе с супругом/супругой", то сумма значений в полях  "Вычет за проценты по ипотеке, ₽" в блоках "Ваши данные" и "Данные супруга/супруги" не может быть больше значения, указанного в поле "Сумма уплаченных процентов по ипотеке, ₽"
+    // 🔥 ПЕРЕДАЕМ 4-й АРГУМЕНТ: имя геттера супруга
+    const { previousPayments } = usePreviousPaymentsSync(
+      'ActionInputPreviousPaymentsMan',
+      'PREVIOUSPAYMENTSMAN',
+      previousPaymentsLimits,
+      'PREVIOUSPAYMENTSWIFE' // <-- Компосабл будет следить за этим геттером
+    );
+
+    return {
+      previousPayments
+    };
