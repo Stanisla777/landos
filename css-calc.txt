@@ -146,6 +146,114 @@ setup() {
     };
   },
 
+methods: {
+    getDisplayYear(index) {
+      const totalItems = this.visibleBlockIncomePeriod.length;
+      // Формула: последний год в исходном массиве минус текущий index
+      return this.data_year + (totalItems - 1 - index);
+    },
+
+    //метод для получения текущей Максимальной суммы вычета за недвижимость, которая приходит от бэк
+    getMaxAmountEstate (year, limits){
+      if (!year || !limits || !Array.isArray(limits)) return 0;
+
+      const numericYear = Number(year);
+
+      const rule = limits.find((item) => {
+        const start = Number(item.begin);
+        // Если end пустой, null или undefined, считаем его бесконечностью
+        const end = item.end === "" || item.end === null || item.end === undefined
+          ? Infinity
+          : Number(item.end);
+
+        return numericYear >= start && numericYear <= end;
+      });
+
+      return rule ? Number(rule.maxAmount) : 0;
+    },
+    // возвращает объект с лимитами для каждого поля
+    getPreviousPaymentsLimits() {
+      const currentAmountEstate = this.currentAmountEstate;
+      const apartmentPrice = this.apartment_price;
+      const fundsUsed = this.funds_used;
+      const interestPaid = this.interest_paid;
+
+      return {
+        // Максимум = currentAmountEstate
+        receive_this_and_other_objects: currentAmountEstate,
+
+        // Максимум = min(apartment_price - funds_used, currentAmountEstate)
+        receive_this_objects: Math.min(apartmentPrice - fundsUsed, currentAmountEstate),
+
+        // Максимум = currentAmountEstate
+        receive_other_objects: currentAmountEstate,
+
+        // Максимум = interest_paid
+        for_mortgage_interest: interestPaid
+      };
+    }
+  },
+  computed: {
+    apartment_price() {
+      return store.getters.APARTMENTPRICE;
+    },
+    funds_used() {
+      return store.getters.FUNDSUSED;
+    },
+    check_calculate_together() {
+      return store.getters.CHECKCALCULATETOGETHER;
+    },
+    max_deduction_amount_estate() {
+      return store.getters.MAXDEDUCTIONAMOUNTESTATE;
+    },
+    data_year() {
+      return store.getters.DATAYEAR;
+    },
+
+    //текущая Максимальная сумма вычета за недвижимость, которая приходит от бэк
+    currentAmountEstate(){
+      return this.getMaxAmountEstate(this.data_year, this.max_deduction_amount_estate);
+    },
+
+
+
+    array_all_income_period() {
+      return store.getters.ARRAYALLINCOMEPERIODMAN;
+    },
+    visibleBlockIncomePeriod() {
+      const activeIndex = this.array_all_income_period.findIndex(tab => tab.isActive === true);
+      if (activeIndex === -1) return [];
+      const startIndex = this.array_all_income_period.length - 1 - activeIndex;
+      return this.array_all_income_period.slice(startIndex);
+    },
+
+    visibleBlockIncomePeriodReversed() {
+      return this.visibleBlockIncomePeriod.slice().reverse();
+    },
+
+    visibleOtherDeductions() {
+      const visibleYearsCount = this.visibleBlockIncomePeriodReversed.length;
+      const allDeductions = this.previousPayments.otherDeductions || [];
+
+      // 1. Переворачиваем массив, чтобы самый новый год (индекс 2) стал первым
+      const reversedDeductions = [...allDeductions].reverse();
+
+      // 2. Берем только нужное количество с начала (это будут самые новые годы)
+      // Например, если нужно 2 года, вернет [2025, 2024]
+      return reversedDeductions.slice(0, visibleYearsCount);
+    },
+    check_district_coefficient() {
+      return store.getters.CHECKDISTRICTCOEFFICIENTMAN;
+    },
+    interest_paid() {
+      return store.getters.INTERESTPAID
+    },
+    previousPaymentsMan() {
+      return store.getters.PREVIOUSPAYMENTSMAN
+    }
+
+  },
+
 store
 previousPaymentsMan: {
       receive_this_and_other_objects: 0,
