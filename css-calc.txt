@@ -1,26 +1,22 @@
-{
-    "receive_this_and_other_objects": 600000,
-    "receive_this_objects": "",
-    "receive_other_objects": "",
-    "for_mortgage_interest": "",
-    "otherDeductions": [
-        {
-            "id": "od_3",
-            "modelInput": "other_deduction_3",
-            "value": "",
-            "year": 2023
-        },
-        {
-            "id": "od_2",
-            "modelInput": "other_deduction_2",
-            "value": "",
-            "year": 2024
-        },
-        {
-            "id": "od_1",
-            "modelInput": "other_deduction_1",
-            "value": "",
-            "year": 2025
-        }
-    ]
-}
+const cost_estate_after_using_funds = (Number(state.apartment_price) || 0) - (Number(state.funds_used) || 0);
+  const isMaxDeductionExceeded = cost_estate_after_using_funds >= (state.max_deduction_estate || 2000000);
+
+  // Очищаем поля для МУЖА
+  if (isMaxDeductionExceeded) {
+    // Если условие выполняется, нужны только общие вычеты. Обнуляем раздельные.
+    state.previousPaymentsMan.receive_this_objects = 0; // или ""
+    state.previousPaymentsMan.receive_other_objects = 0; // или ""
+  } else {
+    // Если условие не выполняется, нужны раздельные вычеты. Обнуляем общие.
+    state.previousPaymentsMan.receive_this_and_other_objects = 0; // или ""
+  }
+
+  // Очищаем поля для ЖЕНЫ (если объект существует)
+  if (state.previousPaymentsWife) {
+    if (isMaxDeductionExceeded) {
+      state.previousPaymentsWife.receive_this_objects = 0;
+      state.previousPaymentsWife.receive_other_objects = 0;
+    } else {
+      state.previousPaymentsWife.receive_this_and_other_objects = 0;
+    }
+  }
