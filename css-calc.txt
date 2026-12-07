@@ -1,1 +1,75 @@
-Должен отображаться, если при расчете размер среднегодового дохода для 2023 или 2024 года составил более 5 000 0000, а для 2025 и позднее - более 2 400 000 рублей
+    // ... (весь предыдущий код функции calculatePersonReturns без изменений)
+
+    vozTekushchI = Math.round(vozTekushchI);
+    vozTekushchN = Math.round(vozTekushchN);
+
+    // НОВАЯ СТРОКА: Проверяем, есть ли сегменты со ставкой выше 13%
+    const hasProgressiveTax = allSegments.some(seg => seg.rate > 13);
+
+    return {
+      segments: allSegments,
+      vozTekushchI,
+      vozMaxI: vozTekushchI + Math.round(remMortgage * 0.13),
+      vozTekushchN,
+      vozMaxN: vozTekushchN + Math.round(remProperty * 0.13),
+      vozTekushch: vozTekushchI + vozTekushchN,
+      vozSled: Math.round(remMortgage * 0.13) + Math.round(remProperty * 0.13),
+      remMortgage,
+      remProperty,
+      hasProgressiveTax // <-- Возвращаем этот флаг
+    };
+  };
+
+-------------------
+
+state.calculationResults.display
+    state.calculationResults = {
+      isTogether: false,
+      ...personResult, 
+      display: {
+        vozTekushchMain: personResult.vozTekushch,
+        vozSledMain: personResult.vozSled,
+        vozTekushchSpouse: 0,
+        vozSledSpouse: 0,
+        vozMaxN: personResult.vozMaxN,
+        vozMaxI: personResult.vozMaxI,
+        showProgressiveTaxNote: personResult.hasProgressiveTax // <-- Добавляем сюда
+      }
+    };
+
+Для режима "Вместе с супругой":
+    state.calculationResults = {
+      isTogether: true,
+      user: userResult,
+      wife: wifeResult,
+      family: { vozMaxN: vozMaxN_family, vozMaxI: vozMaxI_family },
+      vozTekushch: userResult.vozTekushch + wifeResult.vozTekushch,
+      vozSled: userResult.vozSled + wifeResult.vozSled,
+      vozMaxN: vozMaxN_family,
+      vozMaxI: vozMaxI_family,
+      display: {
+        vozTekushchMain: userResult.vozTekushch,
+        vozSledMain: userResult.vozSled,
+        vozTekushchSpouse: wifeResult.vozTekushch,
+        vozSledSpouse: wifeResult.vozSled,
+        vozMaxN: vozMaxN_family,
+        vozMaxI: vozMaxI_family,
+        // Показываем, если прогрессивная шкала сработала у кого-то одного из супругов
+        showProgressiveTaxNote: userResult.hasProgressiveTax || wifeResult.hasProgressiveTax 
+      }
+    };
+
+-----------
+    <!-- ДОБАВЛЕНО v-if="calculationResults?.display?.showProgressiveTaxNote" -->
+    <div v-if="calculationResults?.display?.showProgressiveTaxNote" class="calculator__logical-block new">
+      <div class="calculator__result-row-title-container">
+        <p>Сумма к возврату учитывает повышенную ставку НДФЛ с части дохода
+          <span
+            class="content-note aside-location always-aside class-for-tooltip-calculator js--content-note-new"
+            v-if="transfer_tooltip?.amountrefunded?.info"
+            data-content-title="Доход семьи"
+            :data-content-text="amountreFundedTooltipText">
+          </span>
+        </p>
+      </div>
+    </div>
