@@ -1,25 +1,564 @@
-Стоимость недвижимости: 4 000 000
-Год регистрации права собственности: 2024
-Сумма уплаченных процентов по ипотеке: 2 000 000
-Сумма использованных средств гос. поддержки: 500 000
-Установлен флаг "Рассчитать вместе с супругом/супругой"
-Ваши данные:
-За сколько лет хотите вернуть налог: 2 года
-Среднемесячный доход в 2025 году: 260 000
-Среднемесячный доход в 2024 году:  130 000
-Предыдущие вычеты:
-Вычет за покупку недвижимости по этому объекту: 500 000
-Вычет за покупку недвижимости по другим объектам: 1 500 000
-Вычет за проценты по ипотеке: 500 000
-Другие вычеты в 2025 году: 110 000
-Другие вычеты в 2024 году: не заполнено
-Данные супруга/супруги:
-За сколько лет хотите вернуть налог: 2 года
-Среднемесячный доход в 2025 году: 150 000
-Среднемесячный доход в 2024 году:  130 000
-Предыдущие вычеты:
-Вычет за покупку недвижимости по этому объекту: 150 000
-Вычет за покупку недвижимости по другим объектам: не заполнено
-Вычет за проценты по ипотеке: не заполнено
-Другие вычеты в 2025 году: не заполнено
-Другие вычеты в 2024 году: не заполнено
+<template>
+  <div class="input-story-container">
+    <DsInput
+      ref="amountInput"
+      class="height-56"
+      v-model="dataField"
+      label="Стоимость недвижимости, ₽"
+      preset="amount"
+      labelPosition="inside"
+      :unit="''"
+      :maxlength="100"
+      :autocomplete="'off'"
+
+
+    />
+  </div>
+</template>
+<script>
+import store from "../store";
+import { DsInput } from '@ringsites/ui-components/DsInput';
+import {sandToStoreAmountField} from '../mixin/sandToStoreAmountField'
+import {useDebounceStoreSync} from '../composible/useDebounceStoreSync';
+import { useMaxValue } from '../../ComponentsVue/composables/useMaxValue';
+import { ref } from 'vue';
+
+
+
+export default {
+  name: 'component-apartment-prise',
+  // mixins: [sandToStoreAmountField('ActionApartmentPrice', 'apartment_price')],
+  setup() {
+    // 1. Создаем ref для доступа к DOM-элементу инпута
+    const amountInput = ref(null);
+
+    // 2. Инициализируем синхронизацию со Store
+    const { dataField } = useDebounceStoreSync(
+      'ActionApartmentPrice',
+      () => store.getters.APARTMENTPRICE
+    );
+
+    // 3. Применяем ограничение максимального значения
+    useMaxValue(dataField, 60000000, amountInput);
+
+    // 4. Возвращаем переменные для использования в шаблоне
+    return {
+      dataField,
+      amountInput
+    };
+  },
+  data(){
+    return {
+
+    }
+  },
+  methods:{
+
+  },
+  computed:{
+    apartment_price() {
+      return store.getters.APARTMENTPRICE
+    }
+</script>
+
+----------------------------------------------------
+
+import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import store from "../store";
+import { debounce } from "../../../modules/debounce";
+
+export function useDebounceStoreSync(actionName, getInitialValue) {
+  const dataField = ref('');
+  const isInitialized = ref(false);
+  const skipNextWatch = ref(true);
+
+  // Создаем debounce-функцию
+  const debouncedUpdate = debounce((newValue) => {
+    if (skipNextWatch.value || !isInitialized.value) return;
+
+    const cleanedFields = String(newValue).replace(/\s/g, '');
+    store.dispatch('ActionShowLoader', true);
+
+    // Используем parseInt, так как для стоимости недвижимости дроби обычно не нужны
+    const valueToSave = cleanedFields === '' ? '' : parseInt(cleanedFields, 10);
+
+    store.dispatch(actionName, valueToSave)
+      .finally(() => {
+        store.dispatch('ActionShowLoader', false);
+      });
+  }, 500);
+
+  onMounted(() => {
+    skipNextWatch.value = true;
+
+    nextTick(() => {
+      // Получаем значение: поддерживаем как функцию-геттер, так и ComputedRef
+      const val = typeof getInitialValue === 'function'
+        ? getInitialValue()
+        : getInitialValue?.value;
+
+      if (val === 0 || val === '' || val === null || val === undefined) {
+        dataField.value = '';
+      } else {
+        // Если в Store число, форматируем его с пробелами для красивого отображения
+        dataField.value = typeof val === 'number' ? val.toLocaleString('ru-RU') : String(val);
+      }
+
+      nextTick(() => {
+        skipNextWatch.value = false;
+        isInitialized.value = true;
+      });
+    });
+  });
+
+  watch(dataField, (newValue) => {
+    if (skipNextWatch.value || !isInitialized.value) return;
+    debouncedUpdate(newValue);
+  });
+
+  onBeforeUnmount(() => {
+    debouncedUpdate.cancel();
+  });
+
+  // Возвращаем только то, что нужно компоненту
+  return {
+    dataField,
+    isInitialized,
+    skipNextWatch
+  };
+}
+---------------------------------------------------------------
+
+/* eslint-disable */
+import { watch, nextTick, unref } from 'vue';
+
+export function useMaxValue(modelRef, maxValueRef, inputRef = null) {
+
+  const applyLimit = async () => {
+    const currentVal = modelRef.value;
+
+    if (!currentVal && currentVal !== '0') return;
+
+    const maxVal = unref(maxValueRef);
+
+    if (maxVal === null || maxVal === undefined || maxVal === '') return;
+
+    const cleanStr = String(currentVal).replace(/\s/g, '');
+    const num = parseFloat(cleanStr);
+
+    if (isNaN(num) || num <= maxVal) {
+      return;
+    }
+
+    const maxFormatted = Number(maxVal).toLocaleString('ru-RU');
+
+    if (currentVal === maxFormatted) return;
+
+    // ⭐ Применяем то же решение, которое сработало в компоненте
+    modelRef.value = maxFormatted;
+
+    // Ждем следующего тика, чтобы Vue обновил реактивные данные
+    await nextTick();
+
+    // Работаем напрямую с активным DOM-элементом, минуя сложные внутренние механизмы компонента
+    const activeInput = document.activeElement;
+
+    if (activeInput && activeInput.tagName === 'INPUT' && typeof activeInput.setSelectionRange === 'function') {
+      // Принудительно синхронизируем значение в DOM (на случай, если маска DsInput "отстала")
+      activeInput.value = maxFormatted;
+      activeInput.focus();
+
+      // Ждем отрисовки кадра и ставим курсор в конец
+      requestAnimationFrame(() => {
+        activeInput.setSelectionRange(maxFormatted.length, maxFormatted.length);
+      });
+    }
+  };
+
+  // Следим за вводом пользователя
+  watch(modelRef, () => {
+    applyLimit();
+  });
+
+  // Следим за изменением самого лимита
+  watch(
+    () => unref(maxValueRef),
+    () => {
+      applyLimit();
+    }
+  );
+}
+--------------------------------------------------------------
+Плохо работает
+<!--Предыдущие вычеты-->
+    <div class="calculator__row small-margin" v-if="data_year!==new Date().getFullYear()">
+      <div class="calculator__row-title-container">
+        <p class="calculator__row-title" :class="check_calculate_together ? 'small' : ''">Предыдущие вычеты</p>
+      </div>
+
+      <div class="calculator__grid-column two-column">
+        <div class="input-story-container"
+             v-if="(!check_calculate_together && apartment_price - funds_used >= currentAmountEstate) ||
+             (check_calculate_together && apartment_price - funds_used >= (currentAmountEstate * 2))">
+          <div class="calc-tax-deduc-new__block-subtitle small-grey">
+            <p>За покупку недвижимости</p>
+          </div>
+          <!--Если выполняется услове описанное в тз Стоимость недвижимости - Сумма использованных средств гос. поддержки больше  Максимальной суммы вычета за недвижимость-->
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.receive_this_and_other_objects"
+            :label="'Полученный по этому и другим объектам, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+        <div class="input-story-container"
+             v-if="(!check_calculate_together && apartment_price - funds_used < currentAmountEstate) ||
+             (check_calculate_together && apartment_price - funds_used < (currentAmountEstate * 2))">
+          <div class="calc-tax-deduc-new__block-subtitle small-grey">
+            <p>За покупку недвижимости</p>
+          </div>
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.receive_this_objects"
+            :label="'Полученный по этому объекту, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+
+        <div class="input-story-container display-flex"
+             v-if="(!check_calculate_together && apartment_price - funds_used < currentAmountEstate) ||
+             (check_calculate_together && apartment_price - funds_used < (currentAmountEstate * 2))">
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.receive_other_objects"
+            :label="'Полученный по другим объектам, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+
+
+        <div v-if="interest_paid!==0&&interest_paid!==''" class="input-story-container">
+          <div class="calc-tax-deduc-new__block-subtitle small-grey">
+            <p>За проценты по ипотеке</p>
+          </div>
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.for_mortgage_interest"
+            :label="'Полученный по этому объекту, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+
+      </div>
+      <div class="calculator__row small-margin">
+        <div class="calc-tax-deduc-new__block-subtitle small-grey">
+          <p>Другие вычеты. Например, на лечение или обучение</p>
+        </div>
+        <div class="calc-tax-deduc-new__row-grid-auto-column" v-if="visibleOtherDeductions.length > 0">
+          <div
+            v-for="(item, index) in visibleOtherDeductions"
+            :key="item.id"
+            class="input-story-container"
+          >
+            <DsInput
+              class="height-56"
+              v-model="item.value"
+              :label="'Другие вычеты за ' + (new Date().getFullYear() - (index + 1)) + ' год, ₽'"
+              preset="amount"
+              labelPosition="inside"
+              :unit="''"
+              :maxlength="100"
+              :autocomplete="'off'"
+            />
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+<script>
+import { usePreviousPaymentsSync } from '../composible/usePreviousPaymentsSync';
+
+export default {
+  name: 'component-income-man',
+  setup() {
+    // Создаем реактивный объект с лимитами
+    const previousPaymentsLimits = computed(() => {
+      const apartmentPrice = Number(store.getters.APARTMENTPRICE) || 0;
+      const fundsUsed = Number(store.getters.FUNDSUSED) || 0;
+      const interestPaid = Number(store.getters.INTERESTPAID) || 0;
+      const dataYear = store.getters.DATAYEAR;
+      const maxDeductionEstate = store.getters.MAXDEDUCTIONAMOUNTESTATE || [];
+
+      const getMaxAmountEstate = (year, limits) => {
+        if (!year || !limits || !Array.isArray(limits)) return 0;
+        const numericYear = Number(year);
+        const rule = limits.find((item) => {
+          const start = Number(item.begin);
+          const end = item.end === "" || item.end === null || item.end === undefined ? Infinity : Number(item.end);
+          return numericYear >= start && numericYear <= end;
+        });
+        return rule ? Number(rule.maxAmount) : 0;
+      };
+
+      const currentAmountEstate = getMaxAmountEstate(dataYear, maxDeductionEstate);
+
+      // Это ОБЩИЕ максимальные лимиты по ТЗ
+      const totalPropertyLimit = Math.max(0, Math.min(apartmentPrice - fundsUsed, currentAmountEstate));
+      const totalInterestLimit = interestPaid;
+
+      return {
+        receive_this_and_other_objects: currentAmountEstate,
+        receive_this_objects: totalPropertyLimit,       // <-- Передаем ОБЩИЙ лимит, компосабл сам вычтет долю жены
+        receive_other_objects: currentAmountEstate,
+        for_mortgage_interest: totalInterestLimit       // <-- Передаем ОБЩИЙ лимит, компосабл сам вычтет долю жены
+      };
+    });
+
+    // ПЕРЕДАЕМ 4-й АРГУМЕНТ: имя геттера супруга
+    const { previousPayments } = usePreviousPaymentsSync(
+      'ActionInputPreviousPaymentsMan',
+      'PREVIOUSPAYMENTSMAN',
+      previousPaymentsLimits,
+      'PREVIOUSPAYMENTSWIFE' // <-- Компосабл будет следить за этим геттером
+    );
+
+    return {
+      previousPayments
+    };
+  },
+
+--------------------------------
+/* eslint-disable */
+import { ref, watch, onBeforeUnmount, nextTick } from 'vue';
+import store from "../store";
+import { debounce } from "../../../modules/debounce";
+
+export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsComputed, spouseGetterName = null) {
+  const previousPayments = ref({
+    receive_this_and_other_objects: '',
+    receive_this_objects: '',
+    receive_other_objects: '',
+    for_mortgage_interest: '',
+    otherDeductions: []
+  });
+
+  const isInitialized = ref(false);
+  const skipNextWatch = ref(true);
+  const isSanitizing = ref(false);
+
+  const debouncedUpdate = debounce((newFields) => {
+    if (skipNextWatch.value || !isInitialized.value) return;
+
+    const cleanValue = (val) => {
+      const cleanStr = String(val).replace(/\s/g, '');
+      return cleanStr === '' ? '' : (isNaN(parseFloat(cleanStr)) ? cleanStr : parseFloat(cleanStr));
+    };
+
+    const cleanedPayments = {
+      receive_this_and_other_objects: cleanValue(newFields.receive_this_and_other_objects),
+      receive_this_objects: cleanValue(newFields.receive_this_objects),
+      receive_other_objects: cleanValue(newFields.receive_other_objects),
+      for_mortgage_interest: cleanValue(newFields.for_mortgage_interest),
+      otherDeductions: (newFields.otherDeductions || []).map(item => ({
+        ...item,
+        value: cleanValue(item.value)
+      }))
+    };
+
+    store.dispatch('ActionShowLoader', true);
+    store.dispatch(actionName, cleanedPayments)
+      .finally(() => store.dispatch('ActionShowLoader', false));
+  }, 500);
+
+  const formatInitial = (val) => {
+    if (val === 0 || val === '' || val === null || val === undefined) return '';
+    return Number(val).toLocaleString('ru-RU');
+  };
+
+  // Вспомогательная функция для получения чистого числа из строки стора (с пробелами или без)
+  const getCleanNumber = (val) => {
+    return parseFloat(String(val || '').replace(/\s/g, '')) || 0;
+  };
+
+  watch(
+    () => store.getters[storeGetterName],
+    (newVal) => {
+      if (!newVal) return;
+      skipNextWatch.value = true;
+
+      previousPayments.value = {
+        receive_this_and_other_objects: formatInitial(newVal.receive_this_and_other_objects),
+        receive_this_objects: formatInitial(newVal.receive_this_objects),
+        receive_other_objects: formatInitial(newVal.receive_other_objects),
+        for_mortgage_interest: formatInitial(newVal.for_mortgage_interest),
+        otherDeductions: (newVal.otherDeductions || []).map(item => ({
+          ...item,
+          value: formatInitial(item.value)
+        }))
+      };
+
+      nextTick(() => {
+        skipNextWatch.value = false;
+        isInitialized.value = true;
+      });
+    },
+    { immediate: true, deep: true }
+  );
+
+  const applyLimits = (newFields) => {
+    if (!isInitialized.value || isSanitizing.value) return false;
+
+    // 1. Берем базовые лимиты
+    let limits = { ...baseLimitsComputed.value };
+
+    // 2. ЕСЛИ РАСЧЕТ ВМЕСТЕ, ПЕРЕСЧИТЫВАЕМ ЛИМИТ КАК "ОСТАТОК"
+    if (spouseGetterName && store.getters.CHECKCALCULATETOGETHER) {
+      const spouseData = store.getters[spouseGetterName] || {};
+
+      const spousePropertyUsed = getCleanNumber(spouseData.receive_this_objects);
+      const spouseInterestUsed = getCleanNumber(spouseData.for_mortgage_interest);
+
+      // Общий лимит (который пришел из baseLimitsComputed) минус то, что уже занял супруг
+      // Math.max(0, ...) гарантирует, что лимит не станет отрицательным, если супруг уже превысил общую сумму
+      limits.receive_this_objects = Math.max(0, limits.receive_this_objects - spousePropertyUsed);
+      limits.for_mortgage_interest = Math.max(0, limits.for_mortgage_interest - spouseInterestUsed);
+    }
+
+    let needsCorrection = false;
+    const correctedFields = JSON.parse(JSON.stringify(newFields));
+
+    const checkFlat = (key, maxLimit) => {
+      if (!maxLimit || maxLimit <= 0) {
+        // Если лимит 0, а пользователь что-то ввел, обнуляем
+        const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
+        if (cleanStr !== '' && !isNaN(parseFloat(cleanStr))) {
+          correctedFields[key] = '';
+          needsCorrection = true;
+        }
+        return;
+      }
+      const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
+      const num = parseFloat(cleanStr);
+      if (!isNaN(num) && num > maxLimit) {
+        correctedFields[key] = Number(maxLimit).toLocaleString('ru-RU');
+        needsCorrection = true;
+      }
+    };
+
+    checkFlat('receive_this_and_other_objects', limits.receive_this_and_other_objects);
+    checkFlat('receive_this_objects', limits.receive_this_objects);
+    checkFlat('receive_other_objects', limits.receive_other_objects);
+    checkFlat('for_mortgage_interest', limits.for_mortgage_interest);
+
+    if (Array.isArray(correctedFields.otherDeductions)) {
+      correctedFields.otherDeductions.forEach((item, index) => {
+        const cleanStr = String(item.value).replace(/\s/g, '');
+        const num = parseFloat(cleanStr);
+        if (!isNaN(num) && num > 900000) {
+          correctedFields.otherDeductions[index].value = Number(900000).toLocaleString('ru-RU');
+          needsCorrection = true;
+        }
+      });
+    }
+
+    if (needsCorrection) {
+      isSanitizing.value = true;
+      skipNextWatch.value = true;
+
+      Object.assign(previousPayments.value, correctedFields);
+
+      nextTick(() => {
+        let target = document.activeElement;
+        if (target && target.tagName !== 'INPUT') {
+          target = target.querySelector('input') || (target.parentElement && target.parentElement.querySelector('input'));
+        }
+
+        if (target && typeof target.setSelectionRange === 'function') {
+          let correctedValueForActiveInput = null;
+
+          // 🔥 ЗОЛОТАЯ ПРОВЕРКА: ищем поле, которое БЫЛО изменено логикой коррекции
+          const flatKeys = ['receive_this_and_other_objects', 'receive_this_objects', 'receive_other_objects', 'for_mortgage_interest'];
+          for (const key of flatKeys) {
+            if (correctedFields[key] !== newFields[key]) {
+              correctedValueForActiveInput = correctedFields[key];
+              break;
+            }
+          }
+
+          if (!correctedValueForActiveInput && Array.isArray(newFields.otherDeductions)) {
+            for (let i = 0; i < newFields.otherDeductions.length; i++) {
+              if (correctedFields.otherDeductions[i].value !== newFields.otherDeductions[i].value) {
+                correctedValueForActiveInput = correctedFields.otherDeductions[i].value;
+                break;
+              }
+            }
+          }
+
+          // ⭐ МАГИЯ ИСПРАВЛЕНИЯ КУРСОРА
+          if (correctedValueForActiveInput) {
+            target.value = correctedValueForActiveInput;
+            target.focus();
+            requestAnimationFrame(() => {
+              target.setSelectionRange(correctedValueForActiveInput.length, correctedValueForActiveInput.length);
+            });
+          }
+        }
+
+        isSanitizing.value = false;
+        skipNextWatch.value = false;
+      });
+      return true;
+    }
+    return false;
+  };
+
+  watch(
+    () => previousPayments.value,
+    (newFields) => {
+      if (skipNextWatch.value || !isInitialized.value || isSanitizing.value) return;
+      const wasCorrected = applyLimits(newFields);
+      if (!wasCorrected) {
+        debouncedUpdate(newFields);
+      }
+    },
+    { deep: true }
+  );
+
+  // Следим за изменением лимитов (включая изменение данных супруга или галочки "Рассчитать вместе")
+  watch(
+    () => [baseLimitsComputed.value, store.getters.CHECKCALCULATETOGETHER, spouseGetterName ? store.getters[spouseGetterName] : null],
+    () => {
+      if (isInitialized.value) {
+        applyLimits(previousPayments.value);
+      }
+    },
+    { deep: true }
+  );
+
+  onBeforeUnmount(() => {
+    debouncedUpdate.cancel();
+  });
+
+  return { previousPayments };
+}
