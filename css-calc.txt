@@ -40,11 +40,11 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
       .finally(() => store.dispatch('ActionShowLoader', false));
   }, 500);
 
-  // ⭐ ИСПРАВЛЕНИЕ 1: 0, null, undefined и '' превращаются в пустую строку для UI.
-  // Но если пользователь введет '0', оно сохранится, так как в Store уйдет 0, 
-  // а Number(0).toLocaleString() вернет '0'.
+  // ⭐ ИСПРАВЛЕНИЕ 1: Мы убрали `val === 0` из условия. 
+  // Теперь, если в Store приходит 0 (или пользователь вводит 0), он корректно форматируется как '0' и остаётся на экране.
+  // Пустыми считаются только null, undefined и ''.
   const formatInitial = (val) => {
-    if (val === 0 || val === '' || val === null || val === undefined) return '';
+    if (val === '' || val === null || val === undefined) return '';
     return Number(val).toLocaleString('ru-RU');
   };
 
@@ -162,8 +162,16 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
           previousPayments.value[correctedKey] = correctedVal;
         }
 
-        // ⭐ ИСПРАВЛЕНИЕ 2: Используем requestAnimationFrame вместо setTimeout
         nextTick(() => {
+          // ⭐ ИСПРАВЛЕНИЕ 2: Если значение было очищено (стало пустой строкой), 
+          // мы НЕ трогаем курсор. Vue сам корректно и плавно очистит поле.
+          // Это предотвращает насильственный прыжок курсора в позицию 0.
+          if (correctedVal === '') {
+            isSanitizing.value = false;
+            skipNextWatch.value = false;
+            return;
+          }
+
           let target = document.activeElement;
           if (target && target.tagName !== 'INPUT') {
             target = target.querySelector('input') || (target.parentElement && target.parentElement.querySelector('input'));
@@ -172,9 +180,6 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
           if (target && typeof target.setSelectionRange === 'function') {
             target.value = String(correctedVal);
             target.focus();
-            
-            // requestAnimationFrame синхронизирует изменение с частотой обновления экрана,
-            // полностью устраняя визуальный "прыжок" или "мигание" курсора.
             requestAnimationFrame(() => {
               target.setSelectionRange(String(correctedVal).length, String(correctedVal).length);
             });
