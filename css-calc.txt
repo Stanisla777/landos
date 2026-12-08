@@ -21,8 +21,6 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
 
     const cleanValue = (val) => {
       const cleanStr = String(val).replace(/\s/g, '');
-      // Если нужно, чтобы '0' считался пустым значением, раскомментируйте строку ниже:
-      // if (cleanStr === '' || cleanStr === '0') return '';
       return cleanStr === '' ? '' : (isNaN(parseFloat(cleanStr)) ? cleanStr : parseFloat(cleanStr));
     };
 
@@ -42,9 +40,11 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
       .finally(() => store.dispatch('ActionShowLoader', false));
   }, 500);
 
-  // ⭐ ИСПРАВЛЕНИЕ 1: Ноль больше не превращается в пустую строку
+  // ⭐ ИСПРАВЛЕНИЕ 1: 0, null, undefined и '' превращаются в пустую строку для UI.
+  // Но если пользователь введет '0', оно сохранится, так как в Store уйдет 0, 
+  // а Number(0).toLocaleString() вернет '0'.
   const formatInitial = (val) => {
-    if (val === '' || val === null || val === undefined) return '';
+    if (val === 0 || val === '' || val === null || val === undefined) return '';
     return Number(val).toLocaleString('ru-RU');
   };
 
@@ -131,7 +131,6 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
       isSanitizing.value = true;
       skipNextWatch.value = true;
 
-      // ⭐ ИСПРАВЛЕНИЕ 2: Точечный поиск измененного поля вместо Object.assign
       let correctedKey = null;
       let correctedVal = null;
 
@@ -155,7 +154,7 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
       }
 
       if (correctedKey && correctedVal !== null) {
-        // Точечно обновляем реактивное свойство, не трогая остальные
+        // Точечное обновление реактивного свойства
         if (correctedKey.startsWith('otherDeductions_')) {
           const idx = parseInt(correctedKey.split('_')[1]);
           previousPayments.value.otherDeductions[idx].value = correctedVal;
@@ -163,6 +162,7 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
           previousPayments.value[correctedKey] = correctedVal;
         }
 
+        // ⭐ ИСПРАВЛЕНИЕ 2: Используем requestAnimationFrame вместо setTimeout
         nextTick(() => {
           let target = document.activeElement;
           if (target && target.tagName !== 'INPUT') {
@@ -170,13 +170,14 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
           }
 
           if (target && typeof target.setSelectionRange === 'function') {
-            // ⭐ ИСПРАВЛЕНИЕ 3: setTimeout дает DsInput время применить маску (пробелы) 
-            // перед тем, как мы жестко выставим курсор. Это предотвращает "прыжки".
-            setTimeout(() => {
-              target.value = String(correctedVal);
-              target.focus();
+            target.value = String(correctedVal);
+            target.focus();
+            
+            // requestAnimationFrame синхронизирует изменение с частотой обновления экрана,
+            // полностью устраняя визуальный "прыжок" или "мигание" курсора.
+            requestAnimationFrame(() => {
               target.setSelectionRange(String(correctedVal).length, String(correctedVal).length);
-            }, 50);
+            });
           }
 
           isSanitizing.value = false;
