@@ -1,226 +1,173 @@
-/* eslint-disable */
-import { ref, watch, onBeforeUnmount, nextTick } from 'vue';
-import store from "../store";
-import { debounce } from "../../../modules/debounce";
+<div v-if="!check_district_coefficient && data_year!==new Date().getFullYear()" class="calculator__row small-margin">
+      <div class="calc-tax-deduc-new__row-grid-auto-column">
+        <div v-for="(item,index) in visibleBlockIncomePeriodReversed" :key="item.id"  class="input-story-container">
+          <DsInput
+            class="height-56"
+            v-model="fieldsIncome[item.modelInput]"
+            :label="'Среднемесячный доход в ' + (new Date().getFullYear() - (index + 1)) + ' году, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+      </div>
+    </div>
 
-export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsComputed, spouseGetterName = null) {
-  const previousPayments = ref({
-    receive_this_and_other_objects: '',
-    receive_this_objects: '',
-    receive_other_objects: '',
-    for_mortgage_interest: '',
-    otherDeductions: []
-  });
-
-  const isInitialized = ref(false);
-  const skipNextWatch = ref(true);
-  const isSanitizing = ref(false);
-
-  const debouncedUpdate = debounce((newFields) => {
-    if (skipNextWatch.value || !isInitialized.value) return;
-
-    const cleanValue = (val) => {
-      const cleanStr = String(val).replace(/\s/g, '');
-      return cleanStr === '' ? '' : (isNaN(parseFloat(cleanStr)) ? cleanStr : parseFloat(cleanStr));
-    };
-
-    const cleanedPayments = {
-      receive_this_and_other_objects: cleanValue(newFields.receive_this_and_other_objects),
-      receive_this_objects: cleanValue(newFields.receive_this_objects),
-      receive_other_objects: cleanValue(newFields.receive_other_objects),
-      for_mortgage_interest: cleanValue(newFields.for_mortgage_interest),
-      otherDeductions: (newFields.otherDeductions || []).map(item => ({
-        ...item,
-        value: cleanValue(item.value)
-      }))
-    };
-
-    store.dispatch('ActionShowLoader', true);
-    store.dispatch(actionName, cleanedPayments)
-      .finally(() => store.dispatch('ActionShowLoader', false));
-  }, 500);
-
-  // ⭐ ИСПРАВЛЕНИЕ 1: Мы убрали `val === 0` из условия. 
-  // Теперь, если в Store приходит 0 (или пользователь вводит 0), он корректно форматируется как '0' и остаётся на экране.
-  // Пустыми считаются только null, undefined и ''.
-  const formatInitial = (val) => {
-    if (val === '' || val === null || val === undefined) return '';
-    return Number(val).toLocaleString('ru-RU');
-  };
-
-  const getCleanNumber = (val) => {
-    return parseFloat(String(val || '').replace(/\s/g, '')) || 0;
-  };
-
-  watch(
-    () => store.getters[storeGetterName],
-    (newVal) => {
-      if (!newVal) return;
-      skipNextWatch.value = true;
-
-      previousPayments.value = {
-        receive_this_and_other_objects: formatInitial(newVal.receive_this_and_other_objects),
-        receive_this_objects: formatInitial(newVal.receive_this_objects),
-        receive_other_objects: formatInitial(newVal.receive_other_objects),
-        for_mortgage_interest: formatInitial(newVal.for_mortgage_interest),
-        otherDeductions: (newVal.otherDeductions || []).map(item => ({
-          ...item,
-          value: formatInitial(item.value)
-        }))
-      };
-
-      nextTick(() => {
-        skipNextWatch.value = false;
-        isInitialized.value = true;
-      });
-    },
-    { immediate: true, deep: true }
-  );
-
-  const applyLimits = (newFields) => {
-    if (!isInitialized.value || isSanitizing.value) return false;
-
-    let limits = { ...baseLimitsComputed.value };
-
-    if (spouseGetterName && store.getters.CHECKCALCULATETOGETHER) {
-      const spouseData = store.getters[spouseGetterName] || {};
-      const spousePropertyUsed = getCleanNumber(spouseData.receive_this_objects);
-      const spouseInterestUsed = getCleanNumber(spouseData.for_mortgage_interest);
-
-      limits.receive_this_objects = Math.max(0, limits.receive_this_objects - spousePropertyUsed);
-      limits.for_mortgage_interest = Math.max(0, limits.for_mortgage_interest - spouseInterestUsed);
+data() {
+    return {
+      fieldsIncome: {},
+      isInitialized: false,
+      skipNextWatch: true,
+      isSanitizing: false
     }
 
-    let needsCorrection = false;
-    const correctedFields = JSON.parse(JSON.stringify(newFields));
+mounted() {
+this.$nextTick(() => {
+      const fields = {};
+      this.array_all_income_period.forEach(tab => {
+        fields[tab.modelInput] = tab.value || '';
 
-    const checkFlat = (key, maxLimit) => {
-      if (!maxLimit || maxLimit <= 0) {
-        const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
-        if (cleanStr !== '' && !isNaN(parseFloat(cleanStr))) {
-          correctedFields[key] = '';
-          needsCorrection = true;
-        }
-        return;
-      }
-      const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
-      const num = parseFloat(cleanStr);
-      if (!isNaN(num) && num > maxLimit) {
-        correctedFields[key] = Number(maxLimit).toLocaleString('ru-RU');
-        needsCorrection = true;
-      }
-    };
-
-    checkFlat('receive_this_and_other_objects', limits.receive_this_and_other_objects);
-    checkFlat('receive_this_objects', limits.receive_this_objects);
-    checkFlat('receive_other_objects', limits.receive_other_objects);
-    checkFlat('for_mortgage_interest', limits.for_mortgage_interest);
-
-    if (Array.isArray(correctedFields.otherDeductions)) {
-      correctedFields.otherDeductions.forEach((item, index) => {
-        const cleanStr = String(item.value).replace(/\s/g, '');
-        const num = parseFloat(cleanStr);
-        if (!isNaN(num) && num > 900000) {
-          correctedFields.otherDeductions[index].value = Number(900000).toLocaleString('ru-RU');
-          needsCorrection = true;
+        if (tab.additionalCoefficient) {
+          const baseKey = tab.additionalCoefficient.modelInput;
+          fields[baseKey + '_district'] = tab.additionalCoefficient.districtCoefficient.value || '';
+          fields[baseKey + '_northern'] = tab.additionalCoefficient.northernAllowance.value || '';
         }
       });
-    }
+      this.fieldsIncome = fields;
+      this.$nextTick(() => {
+        this.skipNextWatch = false;
+        this.isInitialized = true;
+      });
+    });
 
-    if (needsCorrection) {
-      isSanitizing.value = true;
-      skipNextWatch.value = true;
+watch: {
+    // 1. Реагирует на изменения в Store (клик по табу или загрузка)
+    array_all_income_period: {
+      handler() {
+        this.skipNextWatch = true;
+        this.isSanitizing = true;
 
-      let correctedKey = null;
-      let correctedVal = null;
+        this.$nextTick(() => {
+          const fields = {};
+          this.array_all_income_period.forEach(tab => {
+            fields[tab.modelInput] = tab.value ? Number(tab.value).toLocaleString('ru-RU') : '';
 
-      const flatKeys = ['receive_this_and_other_objects', 'receive_this_objects', 'receive_other_objects', 'for_mortgage_interest'];
-      for (const key of flatKeys) {
-        if (String(correctedFields[key]) !== String(newFields[key])) {
-          correctedKey = key;
-          correctedVal = correctedFields[key];
-          break;
-        }
-      }
+            if (tab.additionalCoefficient) {
+              const baseKey = tab.additionalCoefficient.modelInput;
+              fields[baseKey + '_district'] = tab.additionalCoefficient.districtCoefficient.value || '';
+              fields[baseKey + '_northern'] = tab.additionalCoefficient.northernAllowance.value || '';
+            }
+          });
 
-      if (!correctedKey && Array.isArray(newFields.otherDeductions)) {
-        for (let i = 0; i < newFields.otherDeductions.length; i++) {
-          if (String(correctedFields.otherDeductions[i].value) !== String(newFields.otherDeductions[i].value)) {
-            correctedKey = `otherDeductions_${i}`;
-            correctedVal = correctedFields.otherDeductions[i].value;
-            break;
-          }
-        }
-      }
+          this.fieldsIncome = fields;
 
-      if (correctedKey && correctedVal !== null) {
-        // Точечное обновление реактивного свойства
-        if (correctedKey.startsWith('otherDeductions_')) {
-          const idx = parseInt(correctedKey.split('_')[1]);
-          previousPayments.value.otherDeductions[idx].value = correctedVal;
-        } else {
-          previousPayments.value[correctedKey] = correctedVal;
-        }
-
-        nextTick(() => {
-          // ⭐ ИСПРАВЛЕНИЕ 2: Если значение было очищено (стало пустой строкой), 
-          // мы НЕ трогаем курсор. Vue сам корректно и плавно очистит поле.
-          // Это предотвращает насильственный прыжок курсора в позицию 0.
-          if (correctedVal === '') {
-            isSanitizing.value = false;
-            skipNextWatch.value = false;
-            return;
-          }
-
-          let target = document.activeElement;
-          if (target && target.tagName !== 'INPUT') {
-            target = target.querySelector('input') || (target.parentElement && target.parentElement.querySelector('input'));
-          }
-
-          if (target && typeof target.setSelectionRange === 'function') {
-            target.value = String(correctedVal);
-            target.focus();
-            requestAnimationFrame(() => {
-              target.setSelectionRange(String(correctedVal).length, String(correctedVal).length);
-            });
-          }
-
-          isSanitizing.value = false;
-          skipNextWatch.value = false;
+          this.$nextTick(() => {
+            this.skipNextWatch = false;
+            this.isSanitizing = false;
+            this.isInitialized = true;
+          });
         });
-        
-        return true;
-      }
-    }
-    
-    return false;
-  };
-
-  watch(
-    () => previousPayments.value,
-    (newFields) => {
-      if (skipNextWatch.value || !isInitialized.value || isSanitizing.value) return;
-      const wasCorrected = applyLimits(newFields);
-      if (!wasCorrected) {
-        debouncedUpdate(newFields);
-      }
+      },
+      deep: true
     },
-    { deep: true }
-  );
 
-  watch(
-    () => [baseLimitsComputed.value, store.getters.CHECKCALCULATETOGETHER, spouseGetterName ? store.getters[spouseGetterName] : null],
-    () => {
-      if (isInitialized.value) {
-        applyLimits(previousPayments.value);
-      }
+    // 2. Реагируем на ввод пользователя И применяем ограничение
+    fieldsIncome: {
+      handler(newValue) {
+        if (this.skipNextWatch || !this.isInitialized || this.isSanitizing) {
+          return;
+        }
+
+        const MAX_LIMIT = 10000000;
+        let needsCorrection = false;
+        const correctedFields = { ...newValue };
+        const validModelInputs = this.visibleBlockIncomePeriod.map(item => item.modelInput);
+
+        for (const key in correctedFields) {
+          if (validModelInputs.includes(key)) {
+            const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
+            const num = parseFloat(cleanStr);
+
+            if (!isNaN(num) && num > MAX_LIMIT) {
+              correctedFields[key] = Number(MAX_LIMIT).toLocaleString('ru-RU');
+              needsCorrection = true;
+            }
+          }
+        }
+
+        if (needsCorrection) {
+          // 1. Блокируем вотчер
+          this.isSanitizing = true;
+          this.skipNextWatch = true;
+
+          // 2. Мгновенно перезаписываем значения
+          Object.assign(this.fieldsIncome, correctedFields);
+
+          // 3. ⭐ МАГИЯ ИСПРАВЛЕНИЯ КУРСОРА (как в useMaxValue)
+          this.$nextTick(() => {
+            // Находим именно тот input, в котором сейчас печатает пользователь
+            const activeInput = document.activeElement;
+
+            // Проверяем, что это действительно нативный input и он поддерживает управление курсором
+            if (activeInput && activeInput.tagName === 'INPUT' && typeof activeInput.setSelectionRange === 'function') {
+              const maxFormatted = Number(MAX_LIMIT).toLocaleString('ru-RU');
+
+              // Принудительно синхронизируем значение в DOM (на случай, если маска DsInput "отстала")
+              activeInput.value = maxFormatted;
+              activeInput.focus();
+
+              // Ждем отрисовки кадра, чтобы маска компонента успела отработать, и ставим курсор в конец
+              requestAnimationFrame(() => {
+                activeInput.setSelectionRange(maxFormatted.length, maxFormatted.length);
+              });
+            }
+
+            // 4. Снимаем блокировку
+            this.isSanitizing = false;
+            this.skipNextWatch = false;
+          });
+
+          // Прерываем выполнение, не вызывая debouncedUpdate для этой коррекции
+          return;
+        }
+
+        // Если коррекция не потребовалась, работаем как обычно
+        this.debouncedIncomeUpdate(newValue);
+      },
+      deep: true,
+      immediate: false
     },
-    { deep: true }
-  );
+  },
+created() {
 
-  onBeforeUnmount(() => {
-    debouncedUpdate.cancel();
-  });
+    // 3. Создаем debounce-функцию
+    this.debouncedIncomeUpdate = debounce((newFields) => {
+      if (this.skipNextWatch || !this.isInitialized) return;
 
-  return { previousPayments };
-}
+      const cleanedFields = {};
+      for (const key in newFields) {
+        const val = newFields[key];
+
+        // Умная очистка: не ломаем массивы/объекты от select
+        if (Array.isArray(val) || (typeof val === 'object' && val !== null)) {
+          cleanedFields[key] = val;
+        } else {
+          const cleanStr = String(val).replace(/\s/g, '');
+          if (cleanStr === '') {
+            cleanedFields[key] = '';
+          } else {
+            const num = parseFloat(cleanStr);
+            cleanedFields[key] = isNaN(num) ? cleanStr : num;
+          }
+        }
+      }
+
+      store.dispatch('ActionShowLoader', true);
+      store.dispatch('ActionInputIncomeMan', cleanedFields)
+        .finally(() => {
+          store.dispatch('ActionShowLoader', false);
+        });
+    }, 500);
+  },
