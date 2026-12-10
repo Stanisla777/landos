@@ -1,10 +1,27 @@
-Я ей скинул, вот что она написал
-Там ведь должна быть 18% ставка, а у тебя 15?
-15:39
-1 Сегмент 18% 2025 Основная Пользователь - 40000
-2 Сегмент 15% 2025 Основная Пользователь	2600000
-3 Сегмент 13% 2025 Основная Пользователь	2400000
-15:40
-т.е. 40000*18%+1460000*0,15= 226200 - вот это будет расчет за ипотеку
+if (checkDistrict) {
+  // --- РЕЖИМ С СЕВЕРНЫМИ: группировка по году ---
+  // 1. Определяем максимальную ставку каждого года
+  const yearMaxRates = {};
+  allSegments.forEach(seg => {
+    if (!yearMaxRates[seg.year] || seg.rate > yearMaxRates[seg.year]) {
+      yearMaxRates[seg.year] = seg.rate;
+    }
+  });
 
-Может мне ещё раз выслать из тз про этот случай?
+  allSegments.sort((a, b) => {
+    // 1. Годы сортируем по их максимальной ставке (DESC)
+    if (yearMaxRates[b.year] !== yearMaxRates[a.year]) {
+      return yearMaxRates[b.year] - yearMaxRates[a.year];
+    }
+    // 2. Если макс. ставки годов равны — сначала ранний год
+    if (a.year !== b.year) {
+      return a.year - b.year;
+    }
+    // 3. Внутри года: СНАЧАЛА основная база, ПОТОМ северная (по ТЗ!)
+    if (getBaseTypeWeight(a.baseType) !== getBaseTypeWeight(b.baseType)) {
+      return getBaseTypeWeight(a.baseType) - getBaseTypeWeight(b.baseType);
+    }
+    // 4. Внутри базы: по убыванию ставки
+    return b.rate - a.rate;
+  });
+}
