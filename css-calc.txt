@@ -1,38 +1,12 @@
-export default {
-  data() {
-    return {
-      displayedVozMaxI: 0 // Храним значение для отображения
-    }
-  },
-
-  watch: {
-    'calculationResults.display.vozMaxI': {
-      handler(newVal) {
-        // Если идут расчёты (isCalculating === true) и пришёл 0 — игнорируем
-        // Это промежуточный ноль, чтобы не было мигания
-        if (this.isCalculating && newVal === 0) {
-          return;
-        }
-
-        // Во всех остальных случаях обновляем значение
-        this.displayedVozMaxI = newVal;
-      },
-      immediate: true
-    }
-  },
-
-  computed: {
-    interest_paid() {
-      return store.getters.INTERESTPAID;
-    }
-  }
-}
-
-----
-
-<div class="calculator__result-row">
-  <p v-if="interest_paid > 0" class="calculator__result-value">
-    {{ format_decimal(displayedVozMaxI) }} ₽
+<!-- Вариант 1: Есть реальный положительный результат -->
+  <p v-if="interest_paid > 0 && calculationResults?.display?.vozMaxI > 0" class="calculator__result-value">
+    {{ format_decimal(calculationResults.display.vozMaxI) }} ₽
   </p>
+  
+  <!-- Вариант 2: Реальный ноль (расчёт завершён, и результат действительно 0) -->
+  <p v-else-if="interest_paid > 0 && !isCalculating && calculationResults?.display?.vozMaxI === 0" class="calculator__result-value">
+    0 ₽
+  </p>
+  
+  <!-- Вариант 3: Во всех остальных случаях — прочерк -->
   <p v-else class="calculator__result-value">-</p>
-</div>
