@@ -2,6 +2,8 @@ function createTooltip(content, trigger) {
   const tooltip = document.createElement('div');
   tooltip.className = 'content-note__text-new';
 
+  const isHintClick = !!(trigger && trigger.dataset.hint === 'click');
+
   if (trigger) {
     const triggerClasses = Array.from(trigger.classList);
     const tooltipClasses = triggerClasses.filter(className => className.startsWith('class-for-tooltip-'));
@@ -10,15 +12,14 @@ function createTooltip(content, trigger) {
     }
   }
 
-  // === Логика для data-hint="click" ===
-  if (trigger && trigger.dataset.hint === 'click') {
+  // === Кнопка закрытия (идёт ПЕРВОЙ в DOM) ===
+  if (isHintClick) {
     tooltip.classList.add('content-note__close');
-    
+
     const closeBtn = document.createElement('div');
     closeBtn.className = 'content-note__close-tooltip';
     closeBtn.setAttribute('aria-label', 'Закрыть подсказку');
-    // Добавляем кнопку в самое начало тултипа
-    tooltip.prepend(closeBtn);
+    tooltip.appendChild(closeBtn);
   }
 
   const hasHTML = /<[^>]+>/.test(content);
@@ -32,7 +33,7 @@ function createTooltip(content, trigger) {
   const isNarrow = window.matchMedia('(max-width: 480px)').matches;
 
   if (isNarrow) {
-    // Мобильная структура
+    // Мобильная структура (без изменений)
     const header = document.createElement('div');
     header.className = 'select-list__head';
 
@@ -57,10 +58,14 @@ function createTooltip(content, trigger) {
 
     tooltip.appendChild(header);
     tooltip.appendChild(contentWrapper);
+  } else if (isHintClick) {
+    // === Десктоп + data-hint="click": контент в отдельном блоке ВТОРЫМ ===
+    const contentWrapper = document.createElement('div');
+    contentWrapper.className = 'content-note__close-des';
+    contentWrapper.innerHTML = content;
+    tooltip.appendChild(contentWrapper);
   } else {
-    // === ИСПРАВЛЕНИЕ ЗДЕСЬ ===
-    // Обычная структура для десктопа. 
-    // Используем insertAdjacentHTML, чтобы добавить контент, не удаляя кнопку .content-note__close-tooltip
+    // Обычный десктопный тултип (без обёртки)
     tooltip.insertAdjacentHTML('beforeend', content);
   }
 
