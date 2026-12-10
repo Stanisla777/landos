@@ -1,191 +1,157 @@
-data() {
-  return {
-    displayedVozTekushchMain: 0,
-    displayedVozSledMain: 0,
-    displayedVozTekushchSpouse: 0,
-    displayedVozSledSpouse: 0,
-    displayedVozMaxN: 0,
-    displayedVozMaxI: 0
-  }
-},
-
-watch: {
-  'calculationResults.display.vozTekushchMain': {
-    handler(newVal) {
-      // ⭐ Игнорируем промежуточные состояния во время пересчёта
-      if (this.isCalculating && (newVal === 0 || newVal === null || newVal === undefined)) {
-        return;
-      }
-      this.displayedVozTekushchMain = newVal ?? 0;
-    },
-    immediate: true
-  },
-  'calculationResults.display.vozSledMain': {
-    handler(newVal) {
-      if (this.isCalculating && (newVal === 0 || newVal === null || newVal === undefined)) {
-        return;
-      }
-      this.displayedVozSledMain = newVal ?? 0;
-    },
-    immediate: true
-  },
-  'calculationResults.display.vozTekushchSpouse': {
-    handler(newVal) {
-      if (this.isCalculating && (newVal === 0 || newVal === null || newVal === undefined)) {
-        return;
-      }
-      this.displayedVozTekushchSpouse = newVal ?? 0;
-    },
-    immediate: true
-  },
-  'calculationResults.display.vozSledSpouse': {
-    handler(newVal) {
-      if (this.isCalculating && (newVal === 0 || newVal === null || newVal === undefined)) {
-        return;
-      }
-      this.displayedVozSledSpouse = newVal ?? 0;
-    },
-    immediate: true
-  },
-  'calculationResults.display.vozMaxN': {
-    handler(newVal) {
-      if (this.isCalculating && (newVal === 0 || newVal === null || newVal === undefined)) {
-        return;
-      }
-      this.displayedVozMaxN = newVal ?? 0;
-    },
-    immediate: true
-  },
-  'calculationResults.display.vozMaxI': {
-    handler(newVal) {
-      if (this.isCalculating && (newVal === 0 || newVal === null || newVal === undefined)) {
-        return;
-      }
-      this.displayedVozMaxI = newVal ?? 0;
-    },
-    immediate: true
-  }
-}
-
-----------------
 <div>
-  <div class="calculator__logical-block new">
-    <div class="calculator__result-row">
-      <div class="calculator__result-row-title-container">
-        <p v-if="!check_calculate_together">Можно вернуть в {{ new Date().getFullYear() }} году</p>
-        <p v-else>Вы можете вернуть в {{ new Date().getFullYear() }} году</p>
-      </div>
-      
-      <!-- Убрать -->
-      <!--          <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozTekushchMain) }} ₽</p>-->
-      <!--          <p v-else class="calculator__result-value">-</p>-->
+      <div class="calculator__logical-block new">
+        <div class="calculator__result-row">
+          <div class="calculator__result-row-title-container">
+            <p v-if="!check_calculate_together">Можно вернуть в {{ new Date().getFullYear() }} году</p>
+            <p v-else>Вы можете вернуть в {{ new Date().getFullYear() }} году</p>
+          </div>
+          <!-- Убрать -->
+<!--          <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozTekushchMain) }} ₽</p>-->
+<!--          <p v-else class="calculator__result-value">-</p>-->
 
-      <!-- Простое условие: если есть ввод, показываем значение -->
-      <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">
-        {{ format_decimal(displayedVozTekushchMain) }} ₽
-      </p>
-      <p v-else class="calculator__result-value">-</p>
-    </div>
+          <!-- Вариант 1: Есть реальный положительный результат -->
+          <p v-if="(apartment_price > 0 || interest_paid > 0) && calculationResults?.display?.vozTekushchMain > 0" class="calculator__result-value">
+            {{ format_decimal(calculationResults.display.vozTekushchMain) }} ₽
+          </p>
+          <!-- Вариант 2: Реальный ноль (расчёт завершён, и результат действительно 0) -->
+          <p v-else-if="(apartment_price > 0 || interest_paid > 0) && !isCalculating && calculationResults?.display?.vozTekushchMain === 0" class="calculator__result-value">
+            0 ₽
+          </p>
+          <!-- Вариант 3: Во всех остальных случаях — прочерк -->
+          <p v-else class="calculator__result-value">-</p>
 
-    <div class="calculator__result-row">
-      <div class="calculator__result-row-title-container">
-        <p>в последующих годах</p>
-      </div>
-      
-      <!-- Убрать -->
-      <!--          <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozSledMain) }} ₽</p>-->
-      <!--          <p v-else class="calculator__result-value">-</p>-->
+        </div>
+        <div class="calculator__result-row">
+          <div class="calculator__result-row-title-container">
+            <p>в последующих годах</p>
+          </div>
+          <!-- Убрать -->
+<!--          <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozSledMain) }} ₽</p>-->
+<!--          <p v-else class="calculator__result-value">-</p>-->
 
-      <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">
-        {{ format_decimal(displayedVozSledMain) }} ₽
-      </p>
-      <p v-else class="calculator__result-value">-</p>
-    </div>
-  </div>
+          <!-- Вариант 1: Есть реальный положительный результат -->
+          <p v-if="(apartment_price > 0 || interest_paid > 0) && calculationResults?.display?.vozSledMain > 0" class="calculator__result-value">
+            {{ format_decimal(calculationResults.display.vozSledMain) }} ₽
+          </p>
+          <!-- Вариант 2: Реальный ноль (расчёт завершён, и результат действительно 0) -->
+          <p v-else-if="(apartment_price > 0 || interest_paid > 0) && !isCalculating && calculationResults?.display?.vozSledMain === 0" class="calculator__result-value">
+            0 ₽
+          </p>
+          <!-- Вариант 3: Во всех остальных случаях — прочерк -->
+          <p v-else class="calculator__result-value">-</p>
 
-  <div class="calculator__logical-block new" v-if="check_calculate_together">
-    <div class="calculator__result-row">
-      <div class="calculator__result-row-title-container">
-        <p>Супруг/супруга может вернуть в {{ new Date().getFullYear() }} году</p>
-      </div>
-      
-      <!-- Убрать -->
-      <!--          <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozTekushchSpouse) }} ₽</p>-->
-      <!--          <p v-else class="calculator__result-value">-</p>-->
 
-      <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">
-        {{ format_decimal(displayedVozTekushchSpouse) }} ₽
-      </p>
-      <p v-else class="calculator__result-value">-</p>
-    </div>
-
-    <div class="calculator__result-row">
-      <div class="calculator__result-row-title-container">
-        <p>в последующих годах</p>
-      </div>
-      
-      <!-- Убрать -->
-      <!--          <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozSledSpouse) }} ₽</p>-->
-      <!--          <p v-else class="calculator__result-value">-</p>-->
-
-      <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">
-        {{ format_decimal(displayedVozSledSpouse) }} ₽
-      </p>
-      <p v-else class="calculator__result-value">-</p>
-    </div>
-  </div>
-
-  <div class="calculator__logical-block new">
-    <div class="calculator__result-row">
-      <div class="p1-semibold ds-color-muted">Максимальная сумма возврата для семьи</div>
-    </div>
-    
-    <div class="calculator__result-row">
-      <div class="calculator__result-row-title-container">
-        <p>За покупку недвижимости</p>
-      </div>
-      
-      <!-- Убрать -->
-      <!--          <p class="calculator__result-value" v-if="apartment_price>0">{{ format_decimal(calculationResults?.display?.vozMaxN) }} ₽</p>-->
-      <!--          <p v-else class="calculator__result-value">-</p>-->
-
-      <p v-if="apartment_price > 0" class="calculator__result-value">
-        {{ format_decimal(displayedVozMaxN) }} ₽
-      </p>
-      <p v-else class="calculator__result-value">-</p>
-    </div>
-
-    <div class="calculator__result-row">
-      <div class="calculator__result-row-title-container">
-        <p>За проценты по ипотеке<span data-hint="click"
-          class="content-note class-for-tooltip-calculator js--content-note-new"
-          v-if="transfer_tooltip?.mortgageinterest?.info && check_calculate_together"
-          data-content-title="Доход семьи"
-          :data-content-text="mortgageInterestTooltipText"></span>
-        </p>
+        </div>
       </div>
 
-      <!-- Убрать -->
-      <!--          <p class="calculator__result-value" v-if="interest_paid>0">{{ format_decimal(calculationResults?.display?.vozMaxI) }} ₽</p>-->
-      <!--          <p v-else class="calculator__result-value">-</p>-->
+      <!--Если стоит чекбокс Рассчитать вместе с супругом/супругой-->
+      <div class="calculator__logical-block new" v-if="check_calculate_together">
+        <div class="calculator__result-row">
+          <div class="calculator__result-row-title-container">
+            <!-- ИЗМЕНЕНО: динамический год вместо 2026 -->
+            <p>Супруг/супруга может вернуть в {{ new Date().getFullYear() }} году</p>
+          </div>
+          <!-- Убрать -->
+<!--          <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozTekushchSpouse) }} ₽</p>-->
+<!--          <p v-else class="calculator__result-value">-</p>-->
 
-      <p v-if="interest_paid > 0" class="calculator__result-value">
-        {{ format_decimal(displayedVozMaxI) }} ₽
-      </p>
-      <p v-else class="calculator__result-value">-</p>
-    </div>
-  </div>
+          <!-- Вариант 1: Есть реальный положительный результат -->
+          <p v-if="(apartment_price > 0 || interest_paid > 0) && calculationResults?.display?.vozTekushchSpouse > 0" class="calculator__result-value">
+            {{ format_decimal(calculationResults.display.vozTekushchSpouse) }} ₽
+          </p>
+          <!-- Вариант 2: Реальный ноль (расчёт завершён, и результат действительно 0) -->
+          <p v-else-if="(apartment_price > 0 || interest_paid > 0) && !isCalculating && calculationResults?.display?.vozTekushchSpouse === 0" class="calculator__result-value">
+            0 ₽
+          </p>
+          <!-- Вариант 3: Во всех остальных случаях — прочерк -->
+          <p v-else class="calculator__result-value">-</p>
 
-  <div v-if="calculationResults?.display?.showProgressiveTaxNote" class="calculator__logical-block new">
-    <div class="calculator__result-row-title-container">
-      <p>Сумма к возврату учитывает повышенную ставку НДФЛ с части дохода
-        <span data-hint="click"
-              class="content-note aside-location always-aside class-for-tooltip-calculator js--content-note-new"
-              v-if="transfer_tooltip?.amountrefunded?.info"
+
+        </div>
+        <div class="calculator__result-row">
+          <div class="calculator__result-row-title-container">
+            <p>в последующих годах</p>
+          </div>
+          <!-- Убрать -->
+<!--          <p v-if="apartment_price > 0 || interest_paid > 0" class="calculator__result-value">{{ format_decimal(calculationResults?.display?.vozSledSpouse) }} ₽</p>-->
+<!--          <p v-else class="calculator__result-value">-</p>-->
+
+          <!-- Вариант 1: Есть реальный положительный результат -->
+          <p v-if="(apartment_price > 0 || interest_paid > 0) && calculationResults?.display?.vozSledSpouse > 0" class="calculator__result-value">
+            {{ format_decimal(calculationResults.display.vozSledSpouse) }} ₽
+          </p>
+          <!-- Вариант 2: Реальный ноль (расчёт завершён, и результат действительно 0) -->
+          <p v-else-if="(apartment_price > 0 || interest_paid > 0) && !isCalculating && calculationResults?.display?.vozSledSpouse === 0" class="calculator__result-value">
+            0 ₽
+          </p>
+          <!-- Вариант 3: Во всех остальных случаях — прочерк -->
+          <p v-else class="calculator__result-value">-</p>
+
+        </div>
+      </div>
+      <div class="calculator__logical-block new">
+        <div class="calculator__result-row">
+          <div class="p1-semibold ds-color-muted">Максимальная сумма возврата для семьи</div>
+        </div>
+        <div class="calculator__result-row">
+          <div class="calculator__result-row-title-container">
+            <p>За покупку недвижимости</p>
+          </div>
+          <!-- Убрать -->
+<!--          <p class="calculator__result-value" v-if="apartment_price>0">{{ format_decimal(calculationResults?.display?.vozMaxN) }} ₽</p>-->
+<!--          <p v-else class="calculator__result-value">-</p>-->
+
+          <!-- Вариант 1: Есть реальный положительный результат -->
+          <p v-if="apartment_price > 0 && calculationResults?.display?.vozMaxN > 0" class="calculator__result-value">
+            {{ format_decimal(calculationResults.display.vozMaxN) }} ₽
+          </p>
+          <!-- Вариант 2: Реальный ноль (расчёт завершён, и результат действительно 0) -->
+          <p v-else-if="apartment_price > 0 && !isCalculating && calculationResults?.display?.vozMaxN === 0" class="calculator__result-value">
+            0 ₽
+          </p>
+          <!-- Вариант 3: Во всех остальных случаях — прочерк -->
+          <p v-else class="calculator__result-value">-</p>
+
+
+        </div>
+        <div class="calculator__result-row">
+          <div class="calculator__result-row-title-container">
+            <p>За проценты по ипотеке<span data-hint="click"
+              class="content-note class-for-tooltip-calculator js--content-note-new"
+              v-if="transfer_tooltip?.mortgageinterest?.info && check_calculate_together"
               data-content-title="Доход семьи"
-              :data-content-text="amountreFundedTooltipText">
-        </span>
-      </p>
+              :data-content-text="mortgageInterestTooltipText"></span>
+            </p>
+          </div>
+
+          <!-- ИЗМЕНЕНО: используем display.vozMaxI для единообразия -->
+<!--          <p class="calculator__result-value" v-if="interest_paid>0">{{ format_decimal(calculationResults?.display?.vozMaxI) }} ₽</p>-->
+<!--          <p v-else class="calculator__result-value">-</p>-->
+
+          <!-- Вариант 1: Есть реальный положительный результат -->
+          <p v-if="interest_paid > 0 && calculationResults?.display?.vozMaxI > 0" class="calculator__result-value">
+            {{ format_decimal(calculationResults.display.vozMaxI) }} ₽
+          </p>
+
+          <!-- Вариант 2: Реальный ноль (расчёт завершён, и результат действительно 0) -->
+          <p v-else-if="interest_paid > 0 && !isCalculating && calculationResults?.display?.vozMaxI === 0" class="calculator__result-value">
+            0 ₽
+          </p>
+
+          <!-- Вариант 3: Во всех остальных случаях — прочерк -->
+          <p v-else class="calculator__result-value">-</p>
+        </div>
+      </div>
+      <div v-if="calculationResults?.display?.showProgressiveTaxNote" class="calculator__logical-block new">
+        <div class="calculator__result-row-title-container">
+          <p>Сумма к возврату учитывает повышенную ставку НДФЛ с части дохода
+            <span data-hint="click"
+                  class="content-note aside-location always-aside class-for-tooltip-calculator js--content-note-new"
+                  v-if="transfer_tooltip?.amountrefunded?.info"
+                  data-content-title="Доход семьи"
+                  :data-content-text="amountreFundedTooltipText">
+          </span>
+          </p>
+        </div>
+      </div>
     </div>
-  </div>
-</div>
