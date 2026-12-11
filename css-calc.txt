@@ -1,101 +1,21 @@
-  data() {
-    return {
-      dataField: '',
-      dropDown: false,
-      isUserInteracted: false,
-      isMobile: null,
-      originalWindowHeight: null,
-    }
+mounted() {
+    ScrollbarThumb();
+    this.$nextTick(() => {
+      this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      // Для Android/Safari: обрабатываем фокус на поле поиска в мобильной модалке
+      if (this.isMobile && this.$refs.selectList) {
+        const mobileInput = this.$refs.ContainerForSearch.querySelector('input');
+        if (mobileInput) {
+          mobileInput.addEventListener('focus', this.handleInputFocus);
+          mobileInput.addEventListener('blur', this.handleInputBlur);
+        }
+      }
+    });
   },
-  methods: {
-    closeModalList(el) {
-      this.dropDown = false;
-      const element = el.currentTarget;
-      const parent = element.closest('.js--select-dropdown-searh');
-      if (parent) {
-        parent.classList.remove('open');
-        if (parent.querySelector('.select__background')) {
-          parent.querySelector('.select__background').classList.remove('show-vue');
-        }
+
+handleInputFocus() {
+      // Дополнительная проверка для Android — клавиатура появляется с задержкой
+      if (/android/i.test(navigator.userAgent)) {
+        setTimeout(this.updateModalHeight, 300);
       }
-      
-      window.removeEventListener('resize', this.updateModalHeight);
-      if (window.visualViewport) {
-        window.visualViewport.removeEventListener('resize', this.updateModalHeight);
-      }
-      
-      if (this.$refs.wrSearch) {
-        this.$refs.wrSearch.style.paddingBottom = '';
-      }
-      this.originalWindowHeight = null;
     },
-
-    clickdropDown(el) {
-      const parent = el.target.closest('.js--calculator-body-block');
-
-      // Логика открытия/закрытия
-      if (!el.currentTarget.classList.contains('open') && !el.target.closest('.ds-input__clear') && !el.target.closest('.js--scroll-wrap')) {
-        if (parent.querySelector('.js--select-dropdown-searh.open')) {
-          parent.querySelector('.js--select-dropdown-searh.open').classList.remove('open');
-        }
-        if (parent.querySelector('.select__background.show-vue')) {
-          parent.querySelector('.select__background.show-vue').classList.remove('show-vue');
-        }
-        el.currentTarget.classList.add('open');
-        if(el.currentTarget.querySelector('.select__background')) {
-          el.currentTarget.querySelector('.select__background').classList.add('show-vue')
-        }
-      }
-      else if(el.currentTarget.classList.contains('open') && !el.target.closest('.ds-input__clear') && !el.target.closest('.js--mobile-search') ) {
-        el.currentTarget.classList.remove('open');
-        if(el.currentTarget.querySelector('.select__background')) {
-          el.currentTarget.querySelector('.select__background').classList.remove('show-vue')
-        }
-      }
-
-      this.$nextTick(() => {
-        if (this.isMobile) {
-          this.originalWindowHeight = window.innerHeight;
-        }
-        
-        // Вызываем пересчёт сразу, как в рабочем коде (без больших задержек)
-        this.updateModalHeight();
-
-        window.addEventListener('resize', this.updateModalHeight);
-        if (window.visualViewport) {
-          window.visualViewport.addEventListener('resize', this.updateModalHeight);
-        }
-      });
-    },
-
-    updateModalHeight() {
-      // Задержка 50мс, как в рабочем коде. Этого достаточно, чтобы браузер начал рендер клавиатуры
-      setTimeout(() => {
-        const modal = this.$refs.selectList;
-        const listContainer = this.$refs.wrSearch;
-        if (!modal || !listContainer) return;
-
-        // Сбрасываем инлайн-стили перед пересчётом
-        modal.style.height = '';
-        modal.style.minHeight = '';
-        listContainer.style.paddingBottom = ''; 
-
-        const visualHeight = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
-        const windowHeight = window.innerHeight;
-
-        if (this.isMobile) {
-          if (windowHeight - visualHeight > 100) {
-            // Клавиатура открыта: задаём minHeight равным полной высоте окна
-            modal.style.minHeight = `${windowHeight}px`;
-            const keyboardHeight = windowHeight - visualHeight;
-            listContainer.style.paddingBottom = `${keyboardHeight + 20}px`;
-          } else {
-            // Клавиатуры нет: задаём minHeight равным визуальной высоте
-            modal.style.minHeight = `${visualHeight}px`;
-            listContainer.style.paddingBottom = '20px';
-          }
-        }
-      }, 50);
-    },
-
-    // ... остальные ваши методы (selectItem, onModelUpdate и т.д.) остаются без изменений ...
