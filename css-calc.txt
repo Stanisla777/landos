@@ -19,12 +19,11 @@
       </p>
       <!-- Вариант 3: Нет входных данных — прочерк -->
       <p v-else-if="!hasAnyInput" class="calculator__result-value">-</p>
-      <!-- Вариант 4: Идёт расчёт (вход есть, результат ещё не пришёл) — не мигаем прочерком -->
-      <p v-else class="calculator__result-value">
-        {{ calculationResults?.display?.vozTekushchMain != null
-             ? format_decimal(calculationResults.display.vozTekushchMain) + ' ₽'
-             : '0 ₽' }}
+      <!-- Вариант 4: Идёт расчёт — показываем последнее известное значение, иначе прочерк -->
+      <p v-else-if="lastDisplay.vozTekushchMain != null" class="calculator__result-value">
+        {{ format_decimal(lastDisplay.vozTekushchMain) }} ₽
       </p>
+      <p v-else class="calculator__result-value">-</p>
     </div>
     <div class="calculator__result-row">
       <div class="calculator__result-row-title-container">
@@ -44,12 +43,11 @@
       </p>
       <!-- Вариант 3: Нет входных данных — прочерк -->
       <p v-else-if="!hasAnyInput" class="calculator__result-value">-</p>
-      <!-- Вариант 4: Идёт расчёт — не мигаем прочерком -->
-      <p v-else class="calculator__result-value">
-        {{ calculationResults?.display?.vozSledMain != null
-             ? format_decimal(calculationResults.display.vozSledMain) + ' ₽'
-             : '0 ₽' }}
+      <!-- Вариант 4: Идёт расчёт — показываем последнее известное значение, иначе прочерк -->
+      <p v-else-if="lastDisplay.vozSledMain != null" class="calculator__result-value">
+        {{ format_decimal(lastDisplay.vozSledMain) }} ₽
       </p>
+      <p v-else class="calculator__result-value">-</p>
     </div>
   </div>
 
@@ -74,12 +72,11 @@
       </p>
       <!-- Вариант 3: Нет входных данных — прочерк -->
       <p v-else-if="!hasAnyInput" class="calculator__result-value">-</p>
-      <!-- Вариант 4: Идёт расчёт — не мигаем прочерком -->
-      <p v-else class="calculator__result-value">
-        {{ calculationResults?.display?.vozTekushchSpouse != null
-             ? format_decimal(calculationResults.display.vozTekushchSpouse) + ' ₽'
-             : '0 ₽' }}
+      <!-- Вариант 4: Идёт расчёт — показываем последнее известное значение, иначе прочерк -->
+      <p v-else-if="lastDisplay.vozTekushchSpouse != null" class="calculator__result-value">
+        {{ format_decimal(lastDisplay.vozTekushchSpouse) }} ₽
       </p>
+      <p v-else class="calculator__result-value">-</p>
     </div>
     <div class="calculator__result-row">
       <div class="calculator__result-row-title-container">
@@ -99,12 +96,11 @@
       </p>
       <!-- Вариант 3: Нет входных данных — прочерк -->
       <p v-else-if="!hasAnyInput" class="calculator__result-value">-</p>
-      <!-- Вариант 4: Идёт расчёт — не мигаем прочерком -->
-      <p v-else class="calculator__result-value">
-        {{ calculationResults?.display?.vozSledSpouse != null
-             ? format_decimal(calculationResults.display.vozSledSpouse) + ' ₽'
-             : '0 ₽' }}
+      <!-- Вариант 4: Идёт расчёт — показываем последнее известное значение, иначе прочерк -->
+      <p v-else-if="lastDisplay.vozSledSpouse != null" class="calculator__result-value">
+        {{ format_decimal(lastDisplay.vozSledSpouse) }} ₽
       </p>
+      <p v-else class="calculator__result-value">-</p>
     </div>
   </div>
 
@@ -130,12 +126,11 @@
       </p>
       <!-- Вариант 3: Нет входных данных — прочерк -->
       <p v-else-if="!hasApartmentInput" class="calculator__result-value">-</p>
-      <!-- Вариант 4: Идёт расчёт — не мигаем прочерком -->
-      <p v-else class="calculator__result-value">
-        {{ calculationResults?.display?.vozMaxN != null
-             ? format_decimal(calculationResults.display.vozMaxN) + ' ₽'
-             : '0 ₽' }}
+      <!-- Вариант 4: Идёт расчёт — показываем последнее известное значение, иначе прочерк -->
+      <p v-else-if="lastDisplay.vozMaxN != null" class="calculator__result-value">
+        {{ format_decimal(lastDisplay.vozMaxN) }} ₽
       </p>
+      <p v-else class="calculator__result-value">-</p>
     </div>
     <div class="calculator__result-row">
       <div class="calculator__result-row-title-container">
@@ -161,12 +156,11 @@
       </p>
       <!-- Вариант 3: Нет входных данных — прочерк -->
       <p v-else-if="!hasInterestInput" class="calculator__result-value">-</p>
-      <!-- Вариант 4: Идёт расчёт — не мигаем прочерком -->
-      <p v-else class="calculator__result-value">
-        {{ calculationResults?.display?.vozMaxI != null
-             ? format_decimal(calculationResults.display.vozMaxI) + ' ₽'
-             : '0 ₽' }}
+      <!-- Вариант 4: Идёт расчёт — показываем последнее известное значение, иначе прочерк -->
+      <p v-else-if="lastDisplay.vozMaxI != null" class="calculator__result-value">
+        {{ format_decimal(lastDisplay.vozMaxI) }} ₽
       </p>
+      <p v-else class="calculator__result-value">-</p>
     </div>
   </div>
 
@@ -184,9 +178,37 @@
   </div>
 </div>
 
---------------------
+-------------------
+data() {
+  return {
+    // Кэш последних непустых значений display.*
+    lastDisplay: {
+      vozTekushchMain: null,
+      vozSledMain: null,
+      vozTekushchSpouse: null,
+      vozSledSpouse: null,
+      vozMaxN: null,
+      vozMaxI: null,
+    },
+  };
+},
 
-hasApartmentInput() {
+computed: {
+  isCalculating() {
+    return store.getters.ISCALCULATING;
+  },
+  calculationResults() {
+    return store.getters.CALCULATIONRESULTS;
+  },
+  interest_paid() {
+    return store.getters.INTERESTPAID;
+  },
+  apartment_price() {
+    return store.getters.APARTMENTPRICE;
+  },
+
+  // НОВОЕ: входные данные есть (число > 0). '' и 0 дают false.
+  hasApartmentInput() {
     return Number(this.apartment_price) > 0;
   },
   hasInterestInput() {
@@ -195,3 +217,27 @@ hasApartmentInput() {
   hasAnyInput() {
     return this.hasApartmentInput || this.hasInterestInput;
   },
+},
+
+watch: {
+  // Сохраняем последние непустые значения, чтобы во время пересчёта
+  // показывать предыдущее число, а не прочерк/ноль.
+  'calculationResults.display.vozTekushchMain'(val) {
+    if (val != null) this.lastDisplay.vozTekushchMain = val;
+  },
+  'calculationResults.display.vozSledMain'(val) {
+    if (val != null) this.lastDisplay.vozSledMain = val;
+  },
+  'calculationResults.display.vozTekushchSpouse'(val) {
+    if (val != null) this.lastDisplay.vozTekushchSpouse = val;
+  },
+  'calculationResults.display.vozSledSpouse'(val) {
+    if (val != null) this.lastDisplay.vozSledSpouse = val;
+  },
+  'calculationResults.display.vozMaxN'(val) {
+    if (val != null) this.lastDisplay.vozMaxN = val;
+  },
+  'calculationResults.display.vozMaxI'(val) {
+    if (val != null) this.lastDisplay.vozMaxI = val;
+  },
+},
