@@ -1,112 +1,363 @@
-@media only screen and (max-width: 480px) {
-    .select-list__selection-window.modal-special-styles {
-        display: block;
-        position: fixed;
-        
-        /* ИСПРАВЛЕНО: Привязываем к верху, а не к низу */
-        top: 0;
-        bottom: auto;
-        left: 0;
-        right: 0;
-        
-        /* Анимация выезда снизу */
-        transform: translateY(100%);
-        transition-property: transform;
-        transition-duration: 0.3s;
-        transition-timing-function: ease-out;
-        
-        /* Высота на весь экран с учётом адресной строки */
-        height: 100vh;
-        height: 100dvh;
-        
-        border-radius: 0;
-        z-index: 16;
+<template>
+  <div class="calculator__container-block">
+    <div class="calculator__row-title-container">
+      <p class="calculator__row-title">Ваш регион</p><span
+      class="content-note aside-location always-aside always-right class-for-tooltip-calculator js--content-note-new"
+      v-if="transfer_tooltip!==null&&transfer_tooltip['region']&&transfer_tooltip['region']['info']!==''"
+      data-content-title="Ваш регион" :data-content-text="transfer_tooltip['region']['info']"></span>
+    </div>
+    <div
+      class="select-list__wrapper calculator__select-list-wrapper-with-search js--select js--openlist-container js--only-mobile-fixed js--for-clear-field js--for-clear-list-periodicity"
+      ref="selectWrapperSearhRegion" @click="openMobileList">
+      <div
+        class="select__background modal-special-background mor-rep-calculators__background-periodicity js--openlist-background"></div>
+      <div class="select__choosen select__choosen-whith-clear select__choosen_bordered js--openlist-btn">
+        <p class="select__substituted-text js--select-option" :class="selectedRegion===null ? 'input-emty' : ''"
+           ref="fieldSelectedRegion">{{ searchPlaceholder }}</p>
+        <div class="select__wrap-technical-elements">
+          <div class="calc-tax-deduc-new__input-clear js--clear-calc-tax" ref="clearBtn"
+               @click="cleaerField('region', $event)"></div>
+          <div class="select__arrow-search">
+            <svg width="12" height="8" viewbox="0 0 12 8" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path fill-rule="evenodd" clip-rule="evenodd"
+                    d="M11.753 0.868692C11.9987 1.13419 12.0361 1.58803 11.7904 1.85353L6.50907 7.10074C6.22563 7.40708 5.76607 7.40707 5.48263 7.10074L0.210749 1.84152C-0.0349036 1.57603 -0.000290891 1.13927 0.245361 0.873779C0.491014 0.608285 0.974545 0.608131 1.2202 0.873625L6.00253 5.59224L10.7671 0.868661C11.0127 0.603166 11.5074 0.603198 11.753 0.868692Z"
+                    fill="#252628"></path>
+            </svg>
+          </div>
+        </div>
+      </div>
+      <div
+        class="select-list__selection-window calculator__window-with-search modal-special-styles calculator__select-list js--openlist-body js--search-container"
+        ref="selectList">
+        <div class="select-list__head">
+          <p>Ваш регион</p>
+          <div class="select-list__head-close js--select-list-close" @click="closeList">
+            <svg width="10" height="10" viewbox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path fill-rule="evenodd" clip-rule="evenodd"
+                    d="M0.209209 0.209209C0.488155 -0.0697365 0.940416 -0.0697365 1.21936 0.209209L5 3.98985L8.78064 0.209209C9.05958 -0.0697365 9.51184 -0.0697365 9.79079 0.209209C10.0697 0.488155 10.0697 0.940416 9.79079 1.21936L6.01015 5L9.79079 8.78064C10.0697 9.05958 10.0697 9.51184 9.79079 9.79079C9.51184 10.0697 9.05958 10.0697 8.78064 9.79079L5 6.01015L1.21936 9.79079C0.940416 10.0697 0.488155 10.0697 0.209209 9.79079C-0.0697365 9.51184 -0.0697365 9.05958 0.209209 8.78064L3.98985 5L0.209209 1.21936C-0.0697365 0.940416 -0.0697365 0.488155 0.209209 0.209209Z"
+                    fill="#252628"></path>
+            </svg>
+          </div>
+        </div>
+        <div class="calculator-single-benefit__wrapper-search js--container-for-error" ref="ContainerForSearch">
+          <div class="calc-tax-deduc-new__col-input js--tex-deduc-input">
+            <div class="input-field-wrapper only-icon-search"></div>
+            <input v-model="dataField" type="text" placeholder="Введите регион" @blur="moveAnotherElement"
+                   @focus="inpFocus" @keyup="liveSearch" @input="simplyWords(100, $event)"/>
+            <div class="calc-tax-deduc-new__input-clear js--clear-calc-tax" :class="dataField!=='' ? 'active' : ''"
+                 @click="cleaerField('search', $event)"></div>
+          </div>
+        </div>
+        <ul class="select-list__wr-search js--select-list" ref="wrSearch">
+          <li class="select-list__search-item js--openlist-item js--searh-item" v-for="item in massive_region"
+              :key="item" :data-value="item" @click="selectRegion($event.currentTarget)">
+            <p>{{ item }}</p>
+          </li>
+        </ul>
+      </div>
+    </div>
+    <p class="calculator__label-under-input">Выберите ваш регион в выпадающем списке</p>
+  </div>
+</template>
+<script>
+import store from "../store";
+import numberFormatting from '../mixin/necessaryMethods.js';
+import mixinLiveSearch from '../../../modules/mixinForVueComponent/mixinLiveSearch';
+import mixinSimplyWord from '../../../modules/mixinForVueComponent/mixinMaskSimplyWord';
+export default {
+  name: 'component-region',
+  mixins: [numberFormatting,mixinLiveSearch,mixinSimplyWord],
+  data(){
+    return {
+      dataField: '', // Стоимость недвижимости
+      selectedRegion:null, //выбранный регион
+      searchPlaceholder:'Выберите регион',
+      region:["Белгородская область","Московская область", "Калужская область"],
+      isMobile: null,
+      originalWindowHeight: null,
     }
-}
+  },
+  methods:{
 
-@media only screen and (max-width: 480px) {
-    .select-list__wrapper.open .select-list__selection-window.modal-special-styles {
-        transform: translateY(0);
-    }
-}
 
------------------
-
-    clickdropDown(el) {
-      const parent = el.target.closest('.js--calculator-body-block');
-
-      if (!el.currentTarget.classList.contains('open') && !el.target.closest('.ds-input__clear') && !el.target.closest('.js--scroll-wrap')) {
-        if (parent.querySelector('.js--select-dropdown-searh.open')) {
-          parent.querySelector('.js--select-dropdown-searh.open').classList.remove('open');
-        }
-        if (parent.querySelector('.select__background.show-vue')) {
-          parent.querySelector('.select__background.show-vue').classList.remove('show-vue');
-        }
-        el.currentTarget.classList.add('open');
-        if(el.currentTarget.querySelector('.select__background')) {
-          el.currentTarget.querySelector('.select__background').classList.add('show-vue')
-        }
-      }
-      else if(el.currentTarget.classList.contains('open') && !el.target.closest('.ds-input__clear') && !el.target.closest('.js--mobile-search') ) {
-        el.currentTarget.classList.remove('open');
-        if(el.currentTarget.querySelector('.select__background')) {
-          el.currentTarget.querySelector('.select__background').classList.remove('show-vue')
-        }
-      }
-
+    openMobileList(el){
+      const element = el.currentTarget;
       this.$nextTick(() => {
+        // Сохраняем исходную высоту окна при открытии
         if (this.isMobile) {
           this.originalWindowHeight = window.innerHeight;
-          
-          // ИСПРАВЛЕНО: Принудительно снимаем фокус с задержкой
-          // Браузер может автоматически фокусировать инпут после изменения DOM
-          setTimeout(() => {
-            if (this.$refs.ContainerForSearch) {
-              const mobileInput = this.$refs.ContainerForSearch.querySelector('input');
-              if (mobileInput) {
-                mobileInput.blur();
-                // Дополнительно: убираем фокус с активного элемента
-                if (document.activeElement) {
-                  document.activeElement.blur();
-                }
-              }
-            }
-          }, 100);
         }
-        
-        setTimeout(() => {
-          this.updateModalHeight();
-          window.addEventListener('resize', this.updateModalHeight);
-          if (window.visualViewport) {
-            window.visualViewport.addEventListener('resize', this.updateModalHeight);
-          }
-        }, 350); 
+        this.updateModalHeight();
+
+        // Добавляем обработчики изменения размера
+        window.addEventListener('resize', this.updateModalHeight);
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', this.updateModalHeight);
+        }
       });
     },
 
     updateModalHeight() {
-      if (this.resizeTimer) clearTimeout(this.resizeTimer);
-
-      this.resizeTimer = setTimeout(() => {
+      setTimeout(() => {
         const modal = this.$refs.selectList;
         const listContainer = this.$refs.wrSearch;
         if (!modal || !listContainer) return;
 
-        listContainer.style.paddingBottom = ''; 
-
-        const visualHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        modal.style.height = '';
+        listContainer.style.paddingBottom = ''; // Сброс
+        const visualHeight = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
         const windowHeight = window.innerHeight;
-
         if (this.isMobile) {
-          // Высота окна остаётся фиксированной (из CSS: 100dvh)
-          // Меняем ТОЛЬКО paddingBottom для контента, чтобы он не прятался за клавиатурой
-          const keyboardHeight = windowHeight - visualHeight;
-          
-          if (keyboardHeight > 50) {
+          if (windowHeight - visualHeight > 100) {
+            // Клавиатура открыта
+            modal.style.minHeight = `${windowHeight}px`;
+            // Добавляем отступ = высота клавиатуры + запас
+            const keyboardHeight = windowHeight - visualHeight;
             listContainer.style.paddingBottom = `${keyboardHeight + 20}px`;
           } else {
-            listContainer.style.paddingBottom = '20px';
+            // Клавиатуры нет — обычный режим
+            modal.style.minHeight = `${visualHeight}px`;
+            listContainer.style.paddingBottom = '20px'; // Базовый отступ
           }
         }
-      }, 150);
+      }, 50);
     },
+    handleInputFocus() {
+      // Дополнительная проверка для Android — клавиатура появляется с задержкой
+      if (/android/i.test(navigator.userAgent)) {
+        setTimeout(this.updateModalHeight, 300);
+      }
+    },
+    handleInputBlur() {
+      // При потере фокуса (клавиатура скрылась) — пересчитываем высоту
+      this.updateModalHeight();
+    },
+    closeList(){
+      // Удаляем обработчики
+      window.removeEventListener('resize', this.updateModalHeight);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', this.updateModalHeight);
+      }
+      // Удаляем обработчики фокуса/блюра с инпута
+      if (this.$refs.selectList) {
+        const mobileInput = this.$refs.ContainerForSearch.querySelector('input');
+        if (mobileInput) {
+          mobileInput.removeEventListener('focus', this.handleInputFocus);
+          mobileInput.removeEventListener('blur', this.handleInputBlur);
+        }
+      }
+      if (this.$refs.wrSearch) {
+        this.$refs.wrSearch.style.paddingBottom = '';
+      }
+      // Сбрасываем сохранённую высоту
+      this.originalWindowHeight = null;
+    },
+
+    liveSearch(el) {
+      const input_search = el.currentTarget;
+      this.sampleliveSearchNew(input_search)
+    },
+    sampleliveSearchNew(input_search) {
+      const parent = input_search.closest('.js--search-container');
+
+      if (parent) {
+        // const val = input_search.getAttribute('data-search');
+        const val = this.dataField;
+        // eslint-disable-next-line camelcase
+        const array_label = parent.querySelectorAll('.js--searh-item');
+        for (let i = 0; i < array_label.length; i++) {
+          const reg = new RegExp(val, 'gi');
+          const text = array_label[i].textContent;
+
+          if (text.match(reg)) {
+            array_label[i].style.display = 'block';
+            array_label[i].classList.add('active-search');
+          } else {
+            array_label[i].style.display = 'none';
+            array_label[i].classList.remove('active-search');
+          }
+        }
+        // eslint-disable-next-line max-len,camelcase
+        const array_label_active = parent.querySelectorAll('.js--searh-item.active-search');
+        // eslint-disable-next-line camelcase
+        const array_error = parent.querySelectorAll('.js--search-error');
+        if (array_label_active.length === 0) {
+          // eslint-disable-next-line no-shadow,no-undef,camelcase
+          const wrapper_list = parent.querySelector('.js--select-list');
+
+          if (array_error.length === 0) {
+            // eslint-disable-next-line camelcase
+            const element_error = document.createElement('p');
+            element_error.classList.add('input__error');
+            element_error.classList.add('js--search-error');
+            element_error.innerHTML = 'ничего не найдено'
+            if (parent.querySelector('.js--container-for-error')){
+              parent.querySelector('.js--container-for-error').append(element_error);
+              parent.querySelector('.js--container-for-error').classList.add('input_error');
+            }
+            else {
+              parent.append(element_error);
+              parent.classList.add('input_error');
+            }
+          }
+        } if ((array_label_active.length !== 0 && array_error.length !== 0)) {
+          // eslint-disable-next-line no-undef
+          parent.querySelector('.js--search-error').remove();
+        }
+      }
+    },
+
+    inputPast(e){
+      const element = e.currentTarget;
+      let element_val = (e.clipboardData || window.clipboardData).getData('text');
+      if ( element_val.search(/[^0-9]/g) != -1 ) {
+        e.preventDefault();
+      }
+    },
+    selectRegion(element){
+      this.$refs.clearBtn.classList.add('active');
+      this.selectedRegion = element.getAttribute('data-value');
+      store.dispatch('ActionGetRegion',this.selectedRegion);
+      store.dispatch('ActionRegionNot',false);
+      this.closeList();
+    },
+    cleaerField(fun,e){
+      e.stopPropagation();
+      if (fun === 'region'){
+        this.$refs.clearBtn.classList.remove('active')
+        this.$refs.fieldSelectedRegion.textContent=this.searchPlaceholder
+        this.selectedRegion=null
+        if (this.$refs.wrSearch.querySelector('.js--openlist-item.active')) {
+          this.$refs.wrSearch.querySelector('.js--openlist-item.active').classList.remove('active')
+        }
+        store.dispatch('ActionGetRegion',null)
+      }
+      this.dataField=""
+      if (this.$refs.ContainerForSearch.querySelector('.js--search-error')) {
+        this.$refs.ContainerForSearch.querySelector('.js--search-error').remove();
+      }
+
+      const array_label = this.$refs.selectWrapperSearhRegion.querySelectorAll('.js--searh-item');
+      array_label.forEach(item=>{
+        item.style.display = 'block';
+        item.classList.add('active-search');
+
+      })
+    },
+  },
+  mounted(){
+    this.$nextTick(() => {
+      this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      if (this.answers) {
+        const valueObject = this.answers.region
+        if (valueObject) {
+          if (this.$refs.wrSearch.querySelector(`.js--searh-item[data-value="${valueObject}"]`)) {
+            const element = this.$refs.wrSearch.querySelector(`.js--searh-item[data-value="${valueObject}"]`)
+            element.classList.add('active');
+            this.$refs.fieldSelectedRegion.textContent=valueObject
+            this.selectRegion(element);
+          }
+          else {
+            store.dispatch('ActionRegionNot',true)
+          }
+        }
+      }
+      //Для Android/Safari: обрабатываем фокус на поле поиска в мобильной модалке
+      if (this.isMobile && this.$refs.selectList) {
+        const mobileInput = this.$refs.ContainerForSearch.querySelector('input');
+        if (mobileInput) {
+          mobileInput.addEventListener('focus', this.handleInputFocus);
+          mobileInput.addEventListener('blur', this.handleInputBlur);
+        }
+      }
+    });
+  },
+  computed:{
+    massive_region(){
+      return store.getters.MASSIVEREGION
+    },
+
+
+
+    transfer_tooltip(){
+      return store.getters.TRANSFERTOOLTIP
+    },
+    answers(){
+      return store.getters.ANSWERS || null;
+    },
+  },
+  watch:{
+  },
+  created(){
+  },
+  components:{}
+};
+</script>
+<style scoped>
+</style>
+
+
+----------------
+
+@media only screen and (max-width: 480px) {
+    .select-list__wrapper.open .select-list__selection-window.modal-special-styles {
+        transform: translateY(0px);
+    }
+}
+<style>
+@media only screen and (max-width: 480px) {
+    .calculator__select-list-wrapper-with-search.select-list__wrapper.open .select-list__selection-window {
+        flex-direction: column;
+        height: 100%;
+        min-height: 100%;
+        display: flex;
+        overflow: hidden;
+    }
+}
+<style>
+.select-list__wrapper.open .select-list__selection-window {
+    display: block;
+}
+<style>
+@media only screen and (max-width: 480px) {
+    .calculator__window-with-search.select-list__selection-window.modal-special-styles {
+        border-radius: 0px;
+    }
+}
+<style>
+@media only screen and (max-width: 480px) {
+    .select-list__selection-window.modal-special-styles {
+        border-bottom-right-radius: 0px;
+        border-bottom-left-radius: 0px;
+        transition-duration: 0.3s;
+        transition-timing-function: linear;
+        display: block;
+        position: fixed;
+        bottom: 0px;
+        transform: translateY(102%);
+    }
+}
+<style>
+.select-list__selection-window.calculator__select-list {
+    bottom: 8px;
+}
+<style>
+@media only screen and (max-width: 480px) {
+    .select-list__selection-window {
+        padding-right: 0px;
+    }
+}
+<style>
+.select-list__selection-window {
+    z-index: 11;
+    background-color: rgb(255, 255, 255);
+    width: 100%;
+    display: none;
+    position: absolute;
+    bottom: 0px;
+    left: 0px;
+    transform: translateY(105%);
+    box-shadow: rgba(202, 204, 223, 0.5) 0px 10px 30px;
+    border-radius: 16px;
+    padding: 16px 5px 16px 0px;
+}
