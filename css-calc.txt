@@ -1,25 +1,169 @@
-resizeTimer: null, // Единственный нужный нам таймер
+<template>
+  <div class="input-story-container ds-input__field-wrapper feed_back__story-wr-select input-emty select-list__wrapper calculator__select-list-wrapper-with-search js--select-dropdown-searh"
+       @click="clickdropDown"
+  >
 
+    <!--Районная надбавка-->
+    <div class="select__background"></div>
+      <DsInput
+        class="height-56 z-11 styled-as-select"
+        ref="Input"
+        :model-value="dataField"
+        :label="view === 'district' ? item.additionalCoefficient?.districtCoefficient?.placeholder : item.additionalCoefficient?.northernAllowance?.placeholder"
+        :preset="view === 'district' ? 'decimal' : 'amount'"
+        labelPosition="inside"
+        @update:model-value="onModelUpdate"
+        :unit="''"
+        :maxlength="5"
+        :autocomplete="'off'"
+
+      >
+      </DsInput>
+    <div class="ds-input-icon-arrow">
+      <svg width="12" height="8" viewBox="0 0 12 8" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path fill-rule="evenodd" clip-rule="evenodd"
+              d="M11.753 0.868692C11.9987 1.13419 12.0361 1.58803 11.7904 1.85353L6.50907 7.10074C6.22563 7.40708 5.76607 7.40707 5.48263 7.10074L0.210749 1.84152C-0.0349036 1.57603 -0.000290891 1.13927 0.245361 0.873779C0.491014 0.608285 0.974545 0.608131 1.2202 0.873625L6.00253 5.59224L10.7671 0.868661C11.0127 0.603166 11.5074 0.603198 11.753 0.868692Z"
+              fill="#252628">
+        </path>
+      </svg>
+    </div>
+
+    <div
+      class="ds-multiselect__dropdown z-16 select-list__selection-window calculator-tax-ded modal-special-styles desctop-min-height-unset calculator__select-list bottom-unset calculator__window-with-search"
+      ref="selectList">
+      <div class="select-list__head">
+        <p>{{
+            view === 'district' ? item.additionalCoefficient?.districtCoefficient?.placeholder : item.additionalCoefficient?.northernAllowance?.placeholder
+          }}</p>
+        <div class="select-list__head-close js--select-list-close" @click.stop="closeModalList">
+          <svg width="10" height="10" viewbox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M0.209209 0.209209C0.488155 -0.0697365 0.940416 -0.0697365 1.21936 0.209209L5 3.98985L8.78064 0.209209C9.05958 -0.0697365 9.51184 -0.0697365 9.79079 0.209209C10.0697 0.488155 10.0697 0.940416 9.79079 1.21936L6.01015 5L9.79079 8.78064C10.0697 9.05958 10.0697 9.51184 9.79079 9.79079C9.51184 10.0697 9.05958 10.0697 8.78064 9.79079L5 6.01015L1.21936 9.79079C0.940416 10.0697 0.488155 10.0697 0.209209 9.79079C-0.0697365 9.51184 -0.0697365 9.05958 0.209209 8.78064L3.98985 5L0.209209 1.21936C-0.0697365 0.940416 -0.0697365 0.488155 0.209209 0.209209Z" fill="#252628"></path>
+          </svg>
+        </div>
+      </div>
+      <div @click.stop class="calculator-single-benefit__wrapper-search desctop-none" ref="ContainerForSearch">
+
+        <DsInput
+          class="height-56 js--mobile-search"
+          ref="SearchInput"
+          :model-value="dataField"
+          :label="view === 'district' ? item.additionalCoefficient?.districtCoefficient?.placeholder : item.additionalCoefficient?.northernAllowance?.placeholder"
+          :preset="view === 'district' ? 'decimal' : 'amount'"
+          labelPosition="inside"
+          @update:model-value="onModelUpdate"
+          :unit="''"
+          :maxlength="5"
+          :autocomplete="'off'"
+          />
+
+      </div>
+
+      <div class="feed_back__story-wr-search js--scroll-wrap">
+        <div class="feed_back__story-scroll-inner select-list__wr-search js--scroll" ref="wrSearch">
+          <div class="ds-multiselect__option-item"
+               v-for="item2 in filteredVariants"
+               :class="{ 'active': String(item2.label) === String(dataField) }"
+               :key="item2.id"
+               @click="selectItem(item2.label, $event)">
+            <p class="ds-multiselect__checkbox-label">{{ item2.label }}</p>
+          </div>
+
+        </div>
+
+        <div class="feed_back__story-scrollbar js--scrollbar" aria-hidden="true">
+          <div class="feed_back__story-scrollbar-thumb js--scrollbar-thumb"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import { DsInput } from '@ringsites/ui-components/DsInput';
+import ScrollbarThumb from '../../../modules/scrollbarThumb.js';
+
+export default {
+  name: 'component-district-coefficient',
+  props: {
+    item: { type: Object, required: true },
+    modelValue: { type: [String, Number, Array], default: '' },
+    view: { type: String, default: 'district' } // 'district' или 'northern'
+  },
+  data() {
+    return {
+      dataField: '',
+      dropDown: false,
+      isUserInteracted: false,
+      isMobile: null,
+      originalWindowHeight: null,
+      resizeTimer: null
+    }
+  },
+  computed: {
+    filteredVariants() {
+      // 1. Динамически выбираем массив variant в зависимости от view
+      const variants = this.view === 'district'
+        ? (this.item?.additionalCoefficient?.districtCoefficient?.variant || [])
+        : (this.item?.additionalCoefficient?.northernAllowance?.variant || []);
+
+      const searchQuery = String(this.dataField).trim();
+
+      // 2. Если пользователь еще не печатал или поле пустое, отдаем полный список
+      if (!this.isUserInteracted || !searchQuery || searchQuery === '.') {
+        return variants;
+      }
+
+      // 3. Фильтрация по началу строки
+      return variants.filter(item2 => {
+        return String(item2.label).startsWith(searchQuery);
+      });
+    }
+  },
+  watch: {
+    modelValue: {
+      handler(newVal) {
+        let normalizedVal = '';
+        if (Array.isArray(newVal) && newVal.length > 0) {
+          normalizedVal = String(newVal[0].label || newVal[0].value || '');
+        } else {
+          normalizedVal = String(newVal || '');
+        }
+
+        // Обновляем поле и сбрасываем флаг ТОЛЬКО если значение пришло извне
+        // и отличается от текущего (например, Store очистил поле при смене таба).
+        // Если пользователь просто печатает, родитель вернет то же значение,
+        // условие this.dataField !== normalizedVal будет false, и флаг НЕ сбросится!
+        if (this.dataField !== normalizedVal) {
+          this.dataField = normalizedVal;
+          if (normalizedVal === '') {
+            this.isUserInteracted = false;
+          }
+        }
+      },
+      immediate: true
+    }
+  },
+  methods: {
     closeModalList(el) {
       this.dropDown = false;
       const element = el.currentTarget;
       const parent = element.closest('.js--select-dropdown-searh');
-      
+
       if (parent) {
         parent.classList.remove('open');
         const bg = parent.querySelector('.select__background');
         if (bg) bg.classList.remove('show-vue');
       }
-      
+
       // 1. Очищаем таймер, чтобы не было запоздалых срабатываний
       if (this.resizeTimer) clearTimeout(this.resizeTimer);
-      
+
       // 2. Убираем глобальные слушатели
       window.removeEventListener('resize', this.updateModalHeight);
       if (window.visualViewport) {
         window.visualViewport.removeEventListener('resize', this.updateModalHeight);
       }
-      
+
       // 3. Сбрасываем инлайн-стили
       if (this.$refs.wrSearch) {
         this.$refs.wrSearch.style.paddingBottom = '';
@@ -52,14 +196,14 @@ resizeTimer: null, // Единственный нужный нам таймер
       this.$nextTick(() => {
         if (this.isMobile) {
           this.originalWindowHeight = window.innerHeight;
-          
+
           // Снимаем фокус с триггера (верхнего инпута), чтобы клавиатура не вылезала при открытии
           if (this.$refs.Input && this.$refs.Input.$el) {
             const triggerInput = this.$refs.Input.$el.querySelector('input');
             if (triggerInput) triggerInput.blur();
           }
         }
-        
+
         // ЖДЁМ ОКОНЧАНИЯ CSS-АНИМАЦИИ (300мс + запас)
         setTimeout(() => {
           this.updateModalHeight();
@@ -67,7 +211,7 @@ resizeTimer: null, // Единственный нужный нам таймер
           if (window.visualViewport) {
             window.visualViewport.addEventListener('resize', this.updateModalHeight);
           }
-        }, 350); 
+        }, 350);
       });
     },
 
@@ -82,7 +226,7 @@ resizeTimer: null, // Единственный нужный нам таймер
 
         // Сброс перед расчётом
         modal.style.minHeight = '';
-        listContainer.style.paddingBottom = ''; 
+        listContainer.style.paddingBottom = '';
 
         const visualHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
         const windowHeight = window.innerHeight;
@@ -101,3 +245,133 @@ resizeTimer: null, // Единственный нужный нам таймер
         }
       }, 100); // 100мс ждут, пока клавиатура закончит движение
     },
+
+    handleInputFocus() {
+      // Дополнительная проверка для Android — клавиатура появляется с задержкой
+      if (/android/i.test(navigator.userAgent)) {
+        setTimeout(this.updateModalHeight, 300);
+      }
+    },
+    handleInputBlur() {
+      // При потере фокуса (клавиатура скрылась) — пересчитываем высоту
+      this.updateModalHeight();
+    },
+
+
+    selectItem(label,e) {
+      this.dataField = String(label);
+      // this.dropDown = false;
+      this.isUserInteracted = true;
+      const element = e.currentTarget;
+      // const parent = element.closest('.js--select-dropdown-searh');
+      //
+      // if(parent && parent.querySelector('.ds-multiselect__option-item.active')){
+      //   parent.querySelector('.ds-multiselect__option-item.active').classList.remove('active')
+      // }
+      // element.classList.add('active');
+      //  Отправляем выбранное значение родителю
+      this.$emit('update:modelValue', this.dataField);
+    },
+
+    onModelUpdate(value) {
+      this.isUserInteracted = true;
+
+      // Крестик или внешняя очистка — пробрасываем пустое значение как есть,
+      // без валидации (иначе min/max вернёт '1' или '0.1' и поле не очистится!)
+      if (value === '' || value === null || value === undefined) {
+        this.dataField = '';
+        this.$emit('update:modelValue', '');
+        return;
+      }
+
+      let val = String(value).replace(/[^\d.,]/g, '').replace(',', '.');
+      const parts = val.split('.');
+
+      // Ограничение до 2 знаков после точки
+      if (parts.length === 2 && parts[1].length > 2) {
+        val = parts[0] + '.' + parts[1].substring(0, 2);
+      }
+
+      const num = parseFloat(val);
+
+      if (!isNaN(num)) {
+        if (this.view === 'district') {
+          if (num < 1) val = '1';
+          else if (num >= 3) val = '3';
+        } else {
+          if (num < 0.1) val = '0.1';
+          else if (num >= 100) val = '100';
+        }
+      }
+
+      this.dataField = val;
+      this.$emit('update:modelValue', this.dataField);
+    },
+
+    //старая логика
+    logEvent(event) {
+      this.isUserInteracted = true; // Пользователь начал взаимодействовать
+
+      let val = event.target.value.replace(/[^\d.,]/g, '').replace(',', '.');
+      const parts = val.split('.');
+
+      // Ограничение до 2 знаков после точки
+      if (parts.length === 2 && parts[1].length > 2) {
+        val = parts[0] + '.' + parts[1].substring(0, 2);
+      }
+
+      const num = parseFloat(val);
+
+      if (!isNaN(num)) {
+        if (this.view === 'district') {
+          if (num < 1) val = '1';
+          else if (num >= 3) val = '3'; // Если введено 3 или больше, фиксируем на 3
+        } else {
+          if (num < 0.1) val = '0.1';
+          else if (num >= 100) val = '100';
+        }
+      }
+
+      this.dataField = val;
+      this.$emit('update:modelValue', this.dataField);
+    },
+
+
+    cleanupInput(event) {
+      // Берём реальное значение из DOM.
+      // DsInput уже сам убрал висящую точку/запятую, превратив "1." в "1"
+      let val = event.target.value.replace(',', '.');
+
+      // Синхронизируем dataField с реальным значением в инпуте,
+      // только если они отличаются (например, dataField был "1.4", а в инпуте теперь "1" или "")
+      if (this.dataField !== val) {
+        this.dataField = val;
+        this.$emit('update:modelValue', this.dataField);
+      }
+    }
+
+
+  },
+  mounted() {
+    ScrollbarThumb();
+    this.$nextTick(() => {
+      this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      // Для Android/Safari: обрабатываем фокус на поле поиска в мобильной модалке
+      // if (this.isMobile && this.$refs.selectList) {
+      //   const mobileInput = this.$refs.ContainerForSearch.querySelector('input');
+      //   if (mobileInput) {
+      //     mobileInput.addEventListener('focus', this.handleInputFocus);
+      //     mobileInput.addEventListener('blur', this.handleInputBlur);
+      //   }
+      // }
+    });
+  },
+  components: {
+    DsInput,
+  }
+};
+</script>
+
+<style scoped>
+
+</style>
