@@ -1,44 +1,35 @@
-  data() {
-    return {
-      dataField: '',
-      dropDown: false,
-      isUserInteracted: false,
-      isMobile: null,
-      originalWindowHeight: null,
-      resizeTimer: null, // <-- ДОБАВИТЬ: для debounce пересчёта высоты
-    }
-  },
-  methods: {
-    closeModalList(el) {
-      this.dropDown = false;
-      const element = el.currentTarget;
-      const parent = element.closest('.js--select-dropdown-searh');
-      if (parent) {
-        parent.classList.remove('open');
-        if (parent.querySelector('.select__background')) {
-          parent.querySelector('.select__background').classList.remove('show-vue');
-        }
-      }
-      
-      // <-- ДОБАВИТЬ: очистка таймера при закрытии
+    updateModalHeight() {
       if (this.resizeTimer) clearTimeout(this.resizeTimer);
-      
-      window.removeEventListener('resize', this.updateModalHeight);
-      if (window.visualViewport) {
-        window.visualViewport.removeEventListener('resize', this.updateModalHeight);
-      }
-      
-      if (this.$refs.selectList) {
-        const mobileInput = this.$refs.ContainerForSearch.querySelector('input');
-        if (mobileInput) {
-          mobileInput.removeEventListener('focus', this.handleInputFocus);
-          mobileInput.removeEventListener('blur', this.handleInputBlur);
+
+      this.resizeTimer = setTimeout(() => {
+        const modal = this.$refs.selectList;
+        const listContainer = this.$refs.wrSearch;
+        if (!modal || !listContainer) return;
+
+        modal.style.height = '';
+        modal.style.minHeight = '';
+        listContainer.style.paddingBottom = ''; 
+
+        const visualHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        const windowHeight = window.innerHeight;
+
+        if (this.isMobile) {
+          // ИСПРАВЛЕНО: Используем ПОЛНУЮ высоту экрана, а не visualHeight
+          // Это гарантирует, что окно останется на всю высоту, а клавиатура наложится поверх
+          const fullScreenHeight = this.originalWindowHeight || windowHeight;
+          modal.style.height = `${fullScreenHeight}px`;
+          modal.style.minHeight = `${fullScreenHeight}px`;
+
+          // visualHeight используем ТОЛЬКО для расчёта отступа под клавиатуру
+          const keyboardHeight = windowHeight - visualHeight;
+          
+          if (keyboardHeight > 50) {
+            listContainer.style.paddingBottom = `${keyboardHeight + 20}px`;
+          } else {
+            listContainer.style.paddingBottom = '20px';
+          }
         }
-      }
-      if (this.$refs.wrSearch) {
-        this.$refs.wrSearch.style.paddingBottom = '';
-      }
-      this.originalWindowHeight = null;
+      }, 150);
     },
 
     clickdropDown(el) {
@@ -66,10 +57,17 @@
       this.$nextTick(() => {
         if (this.isMobile) {
           this.originalWindowHeight = window.innerHeight;
+          
+          // ИСПРАВЛЕНО: Снимаем автофокус с мобильного инпута поиска
+          // чтобы клавиатура не появлялась сразу при открытии окна
+          if (this.$refs.ContainerForSearch) {
+            const mobileInput = this.$refs.ContainerForSearch.querySelector('input');
+            if (mobileInput && document.activeElement === mobileInput) {
+              mobileInput.blur();
+            }
+          }
         }
         
-        // <-- ИЗМЕНЕНО: Ждём завершения CSS-анимации (0.3s = 300ms), 
-        // прежде чем менять высоту, чтобы не было рывка посреди анимации
         setTimeout(() => {
           this.updateModalHeight();
           window.addEventListener('resize', this.updateModalHeight);
@@ -79,91 +77,3 @@
         }, 350); 
       });
     },
-
-    updateModalHeight() {
-      // <-- ИЗМЕНЕНО: Debounce защищает от серии быстрых событий при выдвижении клавиатуры iOS
-      if (this.resizeTimer) clearTimeout(this.resizeTimer);
-
-      this.resizeTimer = setTimeout(() => {
-        const modal = this.$refs.selectList;
-        const listContainer = this.$refs.wrSearch;
-        if (!modal || !listContainer) return;
-
-        // Сброс перед пересчётом
-        modal.style.height = '';
-        modal.style.minHeight = '';
-        listContainer.style.paddingBottom = ''; 
-
-        const visualHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-        const windowHeight = window.innerHeight;
-
-        if (this.isMobile) {
-          // На iOS лучше всего явно задавать высоту равной визуальной области просмотра
-          modal.style.height = `${visualHeight}px`;
-          modal.style.minHeight = `${visualHeight}px`;
-
-          // Если визуальная высота меньше полной высоты окна (клавиатура открыта)
-          const keyboardHeight = windowHeight - visualHeight;
-          
-          if (keyboardHeight > 50) { // Порог > 50px надёжнее, чем 100, для разных устройств iOS
-            listContainer.style.paddingBottom = `${keyboardHeight + 20}px`;
-          } else {
-            listContainer.style.paddingBottom = '20px'; // Базовый отступ
-          }
-        }
-      }, 150); // 150мс задержка сглаживает рывки при анимации клавиатуры
-    },
-
-    handleInputFocus() {
-      if (/android/i.test(navigator.userAgent)) {
-        setTimeout(this.updateModalHeight, 300);
-      } else {
-        // Для iOS тоже полезно вызвать пересчёт с небольшой задержкой после фокуса
-        setTimeout(this.updateModalHeight, 200);
-      }
-    },
-    
-    handleInputBlur() {
-      this.updateModalHeight();
-    },
-
-    // ... остальные ваши методы (selectItem, onModelUpdate и т.д.) остаются БЕЗ ИЗМЕНЕНИЙ ...
---------------------
-/* Найдите этот блок и обновите его */
-@media only screen and (max-width: 480px) {
-    .select-list__selection-window.modal-special-styles {
-        display: block;
-        position: fixed;
-        bottom: 0;
-        transform: translateY(102%);
-        
-        /* <-- ДОБАВИТЬ: анимировать ТОЛЬКО transform, игнорируя изменения высоты */
-        transition-property: transform; 
-        transition-duration: 0.3s;
-        transition-timing-function: ease-out; /* ease-out выглядит плавнее linear для шторок */
-        
-        border-bottom-right-radius: 0;
-        border-bottom-left-radius: 0;
-        
-        /* Современный фоллбэк для iOS Safari, учитывающий адресную строку */
-        height: 100dvh; 
-        height: 100vh;
-    }
-}
-
-/* Убедитесь, что этот блок также имеет корректные стили */
-@media only screen and (max-width: 480px) {
-    .calculator__select-list-wrapper-with-search.select-list__wrapper.open .select-list__selection-window {
-        display: flex;
-        flex-direction: column;
-        /* Убрали жесткий height: 100%, чтобы он управлялся через JS (visualViewport) или 100dvh */
-        min-height: 100%; 
-        overflow: hidden;
-    }
-}
-
-@media only screen and (max-width: 480px) {
-    .select-list__wrapper.open .select-list__selection-window.modal-special-styles {
-        transform: translateY(0);
-    }
-}
