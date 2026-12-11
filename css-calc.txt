@@ -1,21 +1,103 @@
-mounted() {
-    ScrollbarThumb();
-    this.$nextTick(() => {
-      this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-      // Для Android/Safari: обрабатываем фокус на поле поиска в мобильной модалке
-      if (this.isMobile && this.$refs.selectList) {
-        const mobileInput = this.$refs.ContainerForSearch.querySelector('input');
-        if (mobileInput) {
-          mobileInput.addEventListener('focus', this.handleInputFocus);
-          mobileInput.addEventListener('blur', this.handleInputBlur);
-        }
-      }
-    });
-  },
+resizeTimer: null, // Единственный нужный нам таймер
 
-handleInputFocus() {
-      // Дополнительная проверка для Android — клавиатура появляется с задержкой
-      if (/android/i.test(navigator.userAgent)) {
-        setTimeout(this.updateModalHeight, 300);
+    closeModalList(el) {
+      this.dropDown = false;
+      const element = el.currentTarget;
+      const parent = element.closest('.js--select-dropdown-searh');
+      
+      if (parent) {
+        parent.classList.remove('open');
+        const bg = parent.querySelector('.select__background');
+        if (bg) bg.classList.remove('show-vue');
       }
+      
+      // 1. Очищаем таймер, чтобы не было запоздалых срабатываний
+      if (this.resizeTimer) clearTimeout(this.resizeTimer);
+      
+      // 2. Убираем глобальные слушатели
+      window.removeEventListener('resize', this.updateModalHeight);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', this.updateModalHeight);
+      }
+      
+      // 3. Сбрасываем инлайн-стили
+      if (this.$refs.wrSearch) {
+        this.$refs.wrSearch.style.paddingBottom = '';
+      }
+      this.originalWindowHeight = null;
+    },
+
+    clickdropDown(el) {
+      const parent = el.target.closest('.js--calculator-body-block');
+      const current = el.currentTarget;
+
+      // Логика переключения класса open
+      if (!current.classList.contains('open') && !el.target.closest('.ds-input__clear') && !el.target.closest('.js--scroll-wrap')) {
+        const openEl = parent.querySelector('.js--select-dropdown-searh.open');
+        if (openEl) {
+          openEl.classList.remove('open');
+          const openBg = openEl.querySelector('.select__background.show-vue');
+          if (openBg) openBg.classList.remove('show-vue');
+        }
+        current.classList.add('open');
+        const bg = current.querySelector('.select__background');
+        if (bg) bg.classList.add('show-vue');
+      }
+      else if (current.classList.contains('open') && !el.target.closest('.ds-input__clear') && !el.target.closest('.js--mobile-search')) {
+        current.classList.remove('open');
+        const bg = current.querySelector('.select__background');
+        if (bg) bg.classList.remove('show-vue');
+      }
+
+      this.$nextTick(() => {
+        if (this.isMobile) {
+          this.originalWindowHeight = window.innerHeight;
+          
+          // Снимаем фокус с триггера (верхнего инпута), чтобы клавиатура не вылезала при открытии
+          if (this.$refs.Input && this.$refs.Input.$el) {
+            const triggerInput = this.$refs.Input.$el.querySelector('input');
+            if (triggerInput) triggerInput.blur();
+          }
+        }
+        
+        // ЖДЁМ ОКОНЧАНИЯ CSS-АНИМАЦИИ (300мс + запас)
+        setTimeout(() => {
+          this.updateModalHeight();
+          window.addEventListener('resize', this.updateModalHeight);
+          if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', this.updateModalHeight);
+          }
+        }, 350); 
+      });
+    },
+
+    updateModalHeight() {
+      // DEBOUNCE: отменяем предыдущий таймер, если событие пришло слишком быстро
+      if (this.resizeTimer) clearTimeout(this.resizeTimer);
+
+      this.resizeTimer = setTimeout(() => {
+        const modal = this.$refs.selectList;
+        const listContainer = this.$refs.wrSearch;
+        if (!modal || !listContainer) return;
+
+        // Сброс перед расчётом
+        modal.style.minHeight = '';
+        listContainer.style.paddingBottom = ''; 
+
+        const visualHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        const windowHeight = window.innerHeight;
+
+        if (this.isMobile) {
+          // Если разница больше 50px, значит клавиатура открыта
+          if (windowHeight - visualHeight > 50) {
+            modal.style.minHeight = `${windowHeight}px`; // Держим окно на полную высоту
+            const keyboardHeight = windowHeight - visualHeight;
+            listContainer.style.paddingBottom = `${keyboardHeight + 20}px`; // Поднимаем контент
+          } else {
+            // Клавиатуры нет
+            modal.style.minHeight = `${visualHeight}px`;
+            listContainer.style.paddingBottom = '20px';
+          }
+        }
+      }, 100); // 100мс ждут, пока клавиатура закончит движение
     },
