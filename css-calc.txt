@@ -1,38 +1,184 @@
-    clickdropDown(el) {
-      const parent = el.target.closest('.js--calculator-body-block');
-      const current = el.currentTarget;
+<script>
+import { DsInput } from '@ringsites/ui-components/DsInput';
+import ScrollbarThumb from '../../../modules/scrollbarThumb.js';
 
-      // Логика переключения класса open
-      if (!current.classList.contains('open') && !el.target.closest('.ds-input__clear') && !el.target.closest('.js--scroll-wrap')) {
+export default {
+  name: 'component-district-coefficient',
+  props: {
+    item: { type: Object, required: true },
+    modelValue: { type: [String, Number, Array], default: '' },
+    view: { type: String, default: 'district' }
+  },
+  data() {
+    return {
+      dataField: '',
+      isUserInteracted: false,
+      isMobile: null,
+      resizeTimer: null
+    }
+  },
+  computed: {
+    filteredVariants() {
+      const variants = this.view === 'district'
+        ? (this.item?.additionalCoefficient?.districtCoefficient?.variant || [])
+        : (this.item?.additionalCoefficient?.northernAllowance?.variant || []);
+
+      const searchQuery = String(this.dataField).trim();
+
+      if (!this.isUserInteracted || !searchQuery || searchQuery === '.') {
+        return variants;
+      }
+
+      return variants.filter(item2 => String(item2.label).startsWith(searchQuery));
+    }
+  },
+  watch: {
+    modelValue: {
+      handler(newVal) {
+        let normalizedVal = '';
+        if (Array.isArray(newVal) && newVal.length > 0) {
+          normalizedVal = String(newVal[0].label || newVal[0].value || '');
+        } else {
+          normalizedVal = String(newVal || '');
+        }
+
+        if (this.dataField !== normalizedVal) {
+          this.dataField = normalizedVal;
+          if (normalizedVal === '') {
+            this.isUserInteracted = false;
+          }
+        }
+      },
+      immediate: true
+    }
+  },
+  methods: {
+    closeModalList() {
+      this.$el.classList.remove('open');
+      const bg = this.$el.querySelector('.select__background');
+      if (bg) bg.classList.remove('show-vue');
+
+      if (this.resizeTimer) clearTimeout(this.resizeTimer);
+      
+      window.removeEventListener('resize', this.updateModalHeight);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', this.updateModalHeight);
+      }
+      
+      if (this.$refs.wrSearch) {
+        this.$refs.wrSearch.style.paddingBottom = '';
+      }
+    },
+
+    clickdropDown(el) {
+      // Если кликнули на крестик очистки или на область скролла, игнорируем или закрываем
+      if (el.target.closest('.ds-input__clear') || el.target.closest('.js--scroll-wrap')) {
+        return;
+      }
+
+      const current = this.$el;
+      const isOpen = current.classList.contains('open');
+
+      if (!isOpen) {
+        // Закрываем другие открытые селекты на странице
+        const parent = el.target.closest('.js--calculator-body-block') || document;
         const openEl = parent.querySelector('.js--select-dropdown-searh.open');
-        if (openEl) {
+        if (openEl && openEl !== current) {
           openEl.classList.remove('open');
           const openBg = openEl.querySelector('.select__background.show-vue');
           if (openBg) openBg.classList.remove('show-vue');
         }
+
+        // Открываем текущий
         current.classList.add('open');
         const bg = current.querySelector('.select__background');
         if (bg) bg.classList.add('show-vue');
-      }
-      else if (current.classList.contains('open') && !el.target.closest('.ds-input__clear') && !el.target.closest('.js--mobile-search')) {
-        current.classList.remove('open');
-        const bg = current.querySelector('.select__background');
-        if (bg) bg.classList.remove('show-vue');
-      }
 
-      this.$nextTick(() => {
-        if (this.isMobile) {
-          this.originalWindowHeight = window.innerHeight;
-          // Принудительный blur() УДАЛЕН. Теперь верхний инпут ведет себя как обычное поле ввода.
-        }
-
-        // ЖДЁМ ОКОНЧАНИЯ CSS-АНИМАЦИИ (300мс + запас)
-        setTimeout(() => {
-          this.updateModalHeight();
-          window.addEventListener('resize', this.updateModalHeight);
-          if (window.visualViewport) {
-            window.visualViewport.addEventListener('resize', this.updateModalHeight);
+        this.$nextTick(() => {
+          this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+          if (this.isMobile) {
+            this.updateModalHeight();
+            window.addEventListener('resize', this.updateModalHeight);
+            if (window.visualViewport) {
+              window.visualViewport.addEventListener('resize', this.updateModalHeight);
+            }
           }
-        }, 350);
-      });
+        });
+      } else {
+        // Если уже открыто, и кликнули НЕ в поле мобильного поиска, закрываем
+        if (!el.target.closest('.js--mobile-search')) {
+          this.closeModalList();
+        }
+      }
     },
+
+    updateModalHeight() {
+      if (this.resizeTimer) clearTimeout(this.resizeTimer);
+
+      this.resizeTimer = setTimeout(() => {
+        const listContainer = this.$refs.wrSearch;
+        if (!listContainer) return;
+
+        const visualHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        const windowHeight = window.innerHeight;
+        const keyboardHeight = windowHeight - visualHeight;
+
+        // МЕНЯЕМ ТОЛЬКО PADDING. Высота самого окна зафиксирована в CSS через 100dvh.
+        // Это гарантирует отсутствие дёрганий.
+        if (this.isMobile && keyboardHeight > 50) {
+          listContainer.style.paddingBottom = `${keyboardHeight + 20}px`;
+        } else {
+          listContainer.style.paddingBottom = '20px';
+        }
+      }, 100);
+    },
+
+    selectItem(label, e) {
+      this.dataField = String(label);
+      this.isUserInteracted = true;
+      this.$emit('update:modelValue', this.dataField);
+      this.closeModalList();
+    },
+
+    onModelUpdate(value) {
+      this.isUserInteracted = true;
+
+      if (value === '' || value === null || value === undefined) {
+        this.dataField = '';
+        this.$emit('update:modelValue', '');
+        return;
+      }
+
+      let val = String(value).replace(/[^\d.,]/g, '').replace(',', '.');
+      const parts = val.split('.');
+
+      if (parts.length === 2 && parts[1].length > 2) {
+        val = parts[0] + '.' + parts[1].substring(0, 2);
+      }
+
+      const num = parseFloat(val);
+      if (!isNaN(num)) {
+        if (this.view === 'district') {
+          if (num < 1) val = '1';
+          else if (num >= 3) val = '3';
+        } else {
+          if (num < 0.1) val = '0.1';
+          else if (num >= 100) val = '100';
+        }
+      }
+
+      this.dataField = val;
+      this.$emit('update:modelValue', this.dataField);
+    }
+  },
+  mounted() {
+    ScrollbarThumb();
+    this.$nextTick(() => {
+      this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    });
+  },
+  components: {
+    DsInput,
+  }
+};
+</script>
