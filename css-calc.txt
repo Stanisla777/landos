@@ -1,1 +1,347 @@
-ds-multiselect__dropdown
+если установлен чекбокс "Рассчитать вместе с супругом", то сумма значений в полях "Полученный по этому объекту, ₽" в блоках "Ваши данные" и "Данные супруга/супруги" не должна превышать значение (Стоимость недвижимости - Сумма использованных средств гос. поддержки) и значение в каждом поле не должно превышать Максимальную сумму вычета за недвижимость на год, указанный в поле "Год регистрации права собственности".
+Сейчас есть ошибка, если выбрать чекбокс "Рассчитать вместе с супругом" и указать стоимость недвижимости 3 000 000, в поле "Предыдущие вычеты. За покупку недвижимости. Полученный по этому объекту" в блоке "Ваши данные" указать 2 000 000, то невозможно указать никакое значение в этом же поле в блоке "Данные супруга/супруги".
+
+
+
+<div class="calculator__row" v-if="data_year!==new Date().getFullYear()">
+      <div :class="!check_calculate_together ? 'm-b-24' : ''" class="calculator__row-title-container ">
+        <p class="calculator__row-title" :class="check_calculate_together ? 'small' : ''">Предыдущие вычеты</p>
+      </div>
+
+      <div class="calculator__grid-column two-column">
+        <div class="input-story-container"
+             v-if="(!check_calculate_together && apartment_price - funds_used >= currentAmountEstate) ||
+             (check_calculate_together && apartment_price - funds_used >= (currentAmountEstate * 2))">
+          <div class="calc-tax-deduc-new__block-subtitle small-grey">
+            <p>За покупку недвижимости</p>
+          </div>
+          <!--Если выполняется услове описанное в тз Стоимость недвижимости - Сумма использованных средств гос. поддержки больше  Максимальной суммы вычета за недвижимость-->
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.receive_this_and_other_objects"
+            :label="'Полученный по этому и другим объектам, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+        <div class="input-story-container"
+             v-if="(!check_calculate_together && apartment_price - funds_used < currentAmountEstate) ||
+             (check_calculate_together && apartment_price - funds_used < (currentAmountEstate * 2))">
+          <div class="calc-tax-deduc-new__block-subtitle small-grey">
+            <p>За покупку недвижимости</p>
+          </div>
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.receive_this_objects"
+            :label="'Полученный по этому объекту, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+
+        <div class="input-story-container display-flex"
+             v-if="(!check_calculate_together && apartment_price - funds_used < currentAmountEstate) ||
+             (check_calculate_together && apartment_price - funds_used < (currentAmountEstate * 2))">
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.receive_other_objects"
+            :label="'Полученный по другим объектам, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+
+
+        <div v-if="interest_paid!==0&&interest_paid!==''" class="input-story-container">
+          <div class="calc-tax-deduc-new__block-subtitle small-grey">
+            <p>За проценты по ипотеке</p>
+          </div>
+          <DsInput
+            class="height-56"
+            v-model="previousPayments.for_mortgage_interest"
+            :label="'Полученный по этому объекту, ₽'"
+            preset="amount"
+            labelPosition="inside"
+            :unit="''"
+            :hint="''"
+            :maxlength="100"
+            :autocomplete="'off'"
+          />
+        </div>
+
+      </div>
+      <div class="calculator__row extra-small">
+        <div class="calc-tax-deduc-new__block-subtitle small-grey">
+          <p>Другие вычеты. Например, на лечение или обучение</p>
+        </div>
+        <div class="calc-tax-deduc-new__row-grid-auto-column" v-if="visibleOtherDeductions.length > 0">
+          <div
+            v-for="(item, index) in visibleOtherDeductions"
+            :key="item.id"
+            class="input-story-container"
+          >
+            <DsInput
+              class="height-56"
+              v-model="item.value"
+              :label="'Другие вычеты за ' + (new Date().getFullYear() - (index + 1)) + ' год, ₽'"
+              preset="amount"
+              labelPosition="inside"
+              :unit="''"
+              :maxlength="100"
+              :autocomplete="'off'"
+            />
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+------------
+[
+    {
+        "begin": "2014",
+        "end": "",
+        "maxAmount": "2000000"
+    }
+]
+
+----------------
+/* eslint-disable */
+import { ref, watch, onBeforeUnmount, nextTick } from 'vue';
+import store from "../store";
+import { debounce } from "../../../modules/debounce";
+
+export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsComputed, spouseGetterName = null) {
+  const previousPayments = ref({
+    receive_this_and_other_objects: '',
+    receive_this_objects: '',
+    receive_other_objects: '',
+    for_mortgage_interest: '',
+    otherDeductions: []
+  });
+
+  const isInitialized = ref(false);
+  const skipNextWatch = ref(true);
+  const isSanitizing = ref(false);
+
+  const debouncedUpdate = debounce((newFields) => {
+    if (skipNextWatch.value || !isInitialized.value) return;
+
+    const cleanValue = (val) => {
+      const cleanStr = String(val).replace(/\s/g, '');
+      return cleanStr === '' ? '' : (isNaN(parseFloat(cleanStr)) ? cleanStr : parseFloat(cleanStr));
+    };
+
+    const cleanedPayments = {
+      receive_this_and_other_objects: cleanValue(newFields.receive_this_and_other_objects),
+      receive_this_objects: cleanValue(newFields.receive_this_objects),
+      receive_other_objects: cleanValue(newFields.receive_other_objects),
+      for_mortgage_interest: cleanValue(newFields.for_mortgage_interest),
+      otherDeductions: (newFields.otherDeductions || []).map(item => ({
+        ...item,
+        value: cleanValue(item.value)
+      }))
+    };
+
+    store.dispatch('ActionShowLoader', true);
+    store.dispatch(actionName, cleanedPayments)
+      .finally(() => store.dispatch('ActionShowLoader', false));
+  }, 500);
+
+  // ⭐ ИСПРАВЛЕНИЕ 1: Мы убрали `val === 0` из условия.
+  // Теперь, если в Store приходит 0 (или пользователь вводит 0), он корректно форматируется как '0' и остаётся на экране.
+  // Пустыми считаются только null, undefined и ''.
+  const formatInitial = (val) => {
+    if (val === '' || val === null || val === undefined) return '';
+    return Number(val).toLocaleString('ru-RU');
+  };
+
+  const getCleanNumber = (val) => {
+    return parseFloat(String(val || '').replace(/\s/g, '')) || 0;
+  };
+
+  watch(
+    () => store.getters[storeGetterName],
+    (newVal) => {
+      if (!newVal) return;
+      skipNextWatch.value = true;
+
+      previousPayments.value = {
+        receive_this_and_other_objects: formatInitial(newVal.receive_this_and_other_objects),
+        receive_this_objects: formatInitial(newVal.receive_this_objects),
+        receive_other_objects: formatInitial(newVal.receive_other_objects),
+        for_mortgage_interest: formatInitial(newVal.for_mortgage_interest),
+        otherDeductions: (newVal.otherDeductions || []).map(item => ({
+          ...item,
+          value: formatInitial(item.value)
+        }))
+      };
+
+      nextTick(() => {
+        skipNextWatch.value = false;
+        isInitialized.value = true;
+      });
+    },
+    { immediate: true, deep: true }
+  );
+
+  const applyLimits = (newFields) => {
+    if (!isInitialized.value || isSanitizing.value) return false;
+
+    let limits = { ...baseLimitsComputed.value };
+
+    if (spouseGetterName && store.getters.CHECKCALCULATETOGETHER) {
+      const spouseData = store.getters[spouseGetterName] || {};
+      const spousePropertyUsed = getCleanNumber(spouseData.receive_this_objects);
+      const spouseInterestUsed = getCleanNumber(spouseData.for_mortgage_interest);
+
+      limits.receive_this_objects = Math.max(0, limits.receive_this_objects - spousePropertyUsed);
+      limits.for_mortgage_interest = Math.max(0, limits.for_mortgage_interest - spouseInterestUsed);
+    }
+
+    let needsCorrection = false;
+    const correctedFields = JSON.parse(JSON.stringify(newFields));
+
+    const checkFlat = (key, maxLimit) => {
+      if (!maxLimit || maxLimit <= 0) {
+        const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
+        if (cleanStr !== '' && !isNaN(parseFloat(cleanStr))) {
+          correctedFields[key] = '';
+          needsCorrection = true;
+        }
+        return;
+      }
+      const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
+      const num = parseFloat(cleanStr);
+      if (!isNaN(num) && num > maxLimit) {
+        correctedFields[key] = Number(maxLimit).toLocaleString('ru-RU');
+        needsCorrection = true;
+      }
+    };
+
+    checkFlat('receive_this_and_other_objects', limits.receive_this_and_other_objects);
+    checkFlat('receive_this_objects', limits.receive_this_objects);
+    checkFlat('receive_other_objects', limits.receive_other_objects);
+    checkFlat('for_mortgage_interest', limits.for_mortgage_interest);
+
+    if (Array.isArray(correctedFields.otherDeductions)) {
+      correctedFields.otherDeductions.forEach((item, index) => {
+        const cleanStr = String(item.value).replace(/\s/g, '');
+        const num = parseFloat(cleanStr);
+        if (!isNaN(num) && num > 900000) {
+          correctedFields.otherDeductions[index].value = Number(900000).toLocaleString('ru-RU');
+          needsCorrection = true;
+        }
+      });
+    }
+
+    if (needsCorrection) {
+      isSanitizing.value = true;
+      skipNextWatch.value = true;
+
+      let correctedKey = null;
+      let correctedVal = null;
+
+      const flatKeys = ['receive_this_and_other_objects', 'receive_this_objects', 'receive_other_objects', 'for_mortgage_interest'];
+      for (const key of flatKeys) {
+        if (String(correctedFields[key]) !== String(newFields[key])) {
+          correctedKey = key;
+          correctedVal = correctedFields[key];
+          break;
+        }
+      }
+
+      if (!correctedKey && Array.isArray(newFields.otherDeductions)) {
+        for (let i = 0; i < newFields.otherDeductions.length; i++) {
+          if (String(correctedFields.otherDeductions[i].value) !== String(newFields.otherDeductions[i].value)) {
+            correctedKey = `otherDeductions_${i}`;
+            correctedVal = correctedFields.otherDeductions[i].value;
+            break;
+          }
+        }
+      }
+
+      if (correctedKey && correctedVal !== null) {
+        // Точечное обновление реактивного свойства
+        if (correctedKey.startsWith('otherDeductions_')) {
+          const idx = parseInt(correctedKey.split('_')[1]);
+          previousPayments.value.otherDeductions[idx].value = correctedVal;
+        } else {
+          previousPayments.value[correctedKey] = correctedVal;
+        }
+
+        nextTick(() => {
+          // СПРАВЛЕНИЕ 2: Если значение было очищено (стало пустой строкой),
+          // мы НЕ трогаем курсор. Vue сам корректно и плавно очистит поле.
+          // Это предотвращает насильственный прыжок курсора в позицию 0.
+          if (correctedVal === '') {
+            isSanitizing.value = false;
+            skipNextWatch.value = false;
+            return;
+          }
+
+          let target = document.activeElement;
+          if (target && target.tagName !== 'INPUT') {
+            target = target.querySelector('input') || (target.parentElement && target.parentElement.querySelector('input'));
+          }
+
+          if (target && typeof target.setSelectionRange === 'function') {
+            target.value = String(correctedVal);
+            target.focus();
+            requestAnimationFrame(() => {
+              target.setSelectionRange(String(correctedVal).length, String(correctedVal).length);
+            });
+          }
+
+          isSanitizing.value = false;
+          skipNextWatch.value = false;
+        });
+
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  watch(
+    () => previousPayments.value,
+    (newFields) => {
+      if (skipNextWatch.value || !isInitialized.value || isSanitizing.value) return;
+      const wasCorrected = applyLimits(newFields);
+      if (!wasCorrected) {
+        debouncedUpdate(newFields);
+      }
+    },
+    { deep: true }
+  );
+
+  watch(
+    () => [baseLimitsComputed.value, store.getters.CHECKCALCULATETOGETHER, spouseGetterName ? store.getters[spouseGetterName] : null],
+    () => {
+      if (isInitialized.value) {
+        applyLimits(previousPayments.value);
+      }
+    },
+    { deep: true }
+  );
+
+  onBeforeUnmount(() => {
+    debouncedUpdate.cancel();
+  });
+
+  return { previousPayments };
+}
+
