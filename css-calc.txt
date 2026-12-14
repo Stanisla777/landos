@@ -1,65 +1,70 @@
-    onModelUpdate(value) {
-      this.isUserInteracted = true;
-
-      // Крестик или внешняя очистка
-      if (value === '' || value === null || value === undefined) {
-        this.dataField = '';
-        this.$emit('update:modelValue', '');
-        return;
-      }
-
-      let val = String(value).replace(/[^\d.,]/g, '').replace(',', '.');
-      const parts = val.split('.');
-
-      // Ограничение до 2 знаков после точки
-      if (parts.length === 2 && parts[1].length > 2) {
-        val = parts[0] + '.' + parts[1].substring(0, 2);
-      }
-
-      const num = parseFloat(val);
-      let correctedVal = val;
-      let needsCorrection = false;
-
-      if (!isNaN(num)) {
-        if (this.view === 'district') {
-          if (num < 1) { correctedVal = '1'; needsCorrection = true; }
-          else if (num >= 3) { correctedVal = '3'; needsCorrection = true; }
+  watch: {
+    modelValue: {
+      handler(newVal) {
+        let normalizedVal = '';
+        if (Array.isArray(newVal) && newVal.length > 0) {
+          normalizedVal = String(newVal[0].label || newVal[0].value || '');
         } else {
-          if (num < 0.1) { correctedVal = '0.1'; needsCorrection = true; }
-          else if (num >= 100) { correctedVal = '100'; needsCorrection = true; }
+          normalizedVal = String(newVal || '');
+        }
+
+        if (this.dataField !== normalizedVal) {
+          this.dataField = normalizedVal;
+          // сбрасываем флаг флаг, так как значение пришло извне, а не от ввода пользователя
+          this.isUserInteracted = false; 
+        }
+      },
+      immediate: true
+    },
+    
+------------------
+
+    selectItem(label, e) {
+      const parent = e.currentTarget.closest('.js--select-dropdown-searh');
+      this.dataField = String(label);
+      
+      //  выбор сделан, режим фильтрации выключен до нового ввода
+      this.isUserInteracted = false; 
+
+      const element = e.currentTarget;
+      if (parent) {
+        parent.classList.remove('open');
+        if (parent.querySelector('.select__background')) {
+          parent.querySelector('.select__background').classList.remove('show-vue')
         }
       }
+      
+      if (this.isMobile && this.screenWidth <= 480) {
+        RemoveClassBody();
+      }
 
-      // Обновляем реактивные данные
-      this.dataField = correctedVal;
       this.$emit('update:modelValue', this.dataField);
+    },
 
-      //  (срабатывает только если значение было изменено)
-      if (needsCorrection) {
-        this.$nextTick(() => {
-          // Ищем активный инпут (пользователь может печатать как в основном, так и в мобильном поиске)
-          const activeEl = document.activeElement;
-          let targetInput = null;
+-----------------------
 
-          if (activeEl && activeEl.tagName === 'INPUT') {
-            targetInput = activeEl;
-          } else if (this.$refs.Input?.$el) {
-            targetInput = this.$refs.Input.$el.querySelector('input');
-          } else if (this.$refs.SearchInput?.$el) {
-            targetInput = this.$refs.SearchInput.$el.querySelector('input');
-          }
+    closeModalList() {
+      this.$el.classList.remove('open');
+      const bg = this.$el.querySelector('.select__background');
+      if (bg) bg.classList.remove('show-vue');
 
-          if (targetInput && typeof targetInput.setSelectionRange === 'function') {
-            // Принудительно синхронизируем значение в DOM
-            targetInput.value = correctedVal;
-            targetInput.focus();
-            
-            // requestAnimationFrame гарантирует, что курсор встанет в конец 
-            // ПОСЛЕ того, как DsInput применит свою внутреннюю маску, исключая "прыжки"
-            requestAnimationFrame(() => {
-              targetInput.setSelectionRange(correctedVal.length, correctedVal.length);
-            });
-          }
-        });
+      if (this.resizeTimer) clearTimeout(this.resizeTimer);
+
+      window.removeEventListener('resize', this.updateModalHeight);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', this.updateModalHeight);
+      }
+
+      if (this.$refs.wrSearch) {
+        this.$refs.wrSearch.style.paddingBottom = '';
+      }
+      this.disabledInput = true;
+      
+      // сбрасываем флаг при закрытии списка
+      this.isUserInteracted = false; 
+
+      this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      if (this.isMobile && this.screenWidth <= 480) {
+        RemoveClassBody();
       }
     },
