@@ -1,7 +1,192 @@
-openedByArrow: false
+<template>
+  <div ref="dropdownSearh" class="input-story-container ds-input__field-wrapper feed_back__story-wr-select input-emty select-list__wrapper calculator__select-list-wrapper-with-search js--select-dropdown-searh"
+       @click="clickdropDown"
+  >
 
---------------------
+    <!--Районная надбавка-->
+    <div class="select__background"></div>
+      <DsInput
+        class="height-56 z-11 styled-as-select"
+        ref="Input"
+        :model-value="dataField"
+        :label="view === 'district' ? item.additionalCoefficient?.districtCoefficient?.placeholder : item.additionalCoefficient?.northernAllowance?.placeholder"
+        :preset="view === 'district' ? 'decimal' : 'amount'"
+        labelPosition="inside"
+        @update:model-value="onModelUpdate"
+        :unit="''"
+        :maxlength="5"
+        :autocomplete="'off'"
 
+      >
+      </DsInput>
+    <div class="ds-input-icon-arrow">
+      <svg width="12" height="8" viewBox="0 0 12 8" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path fill-rule="evenodd" clip-rule="evenodd"
+              d="M11.753 0.868692C11.9987 1.13419 12.0361 1.58803 11.7904 1.85353L6.50907 7.10074C6.22563 7.40708 5.76607 7.40707 5.48263 7.10074L0.210749 1.84152C-0.0349036 1.57603 -0.000290891 1.13927 0.245361 0.873779C0.491014 0.608285 0.974545 0.608131 1.2202 0.873625L6.00253 5.59224L10.7671 0.868661C11.0127 0.603166 11.5074 0.603198 11.753 0.868692Z"
+              fill="#252628">
+        </path>
+      </svg>
+    </div>
+
+    <div
+      class="ds-multiselect__dropdown z-16 select-list__selection-window calculator-tax-ded modal-special-styles desctop-min-height-unset calculator__select-list bottom-unset calculator__window-with-search"
+      ref="selectList"
+      v-show="screenWidth <=480 || filteredVariants.length > 0"
+    >
+      <div class="select-list__head">
+        <p>{{
+            view === 'district' ? item.additionalCoefficient?.districtCoefficient?.placeholder : item.additionalCoefficient?.northernAllowance?.placeholder
+          }}</p>
+        <div class="select-list__head-close js--select-list-close" @click.stop="closeModalList">
+          <svg width="10" height="10" viewbox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M0.209209 0.209209C0.488155 -0.0697365 0.940416 -0.0697365 1.21936 0.209209L5 3.98985L8.78064 0.209209C9.05958 -0.0697365 9.51184 -0.0697365 9.79079 0.209209C10.0697 0.488155 10.0697 0.940416 9.79079 1.21936L6.01015 5L9.79079 8.78064C10.0697 9.05958 10.0697 9.51184 9.79079 9.79079C9.51184 10.0697 9.05958 10.0697 8.78064 9.79079L5 6.01015L1.21936 9.79079C0.940416 10.0697 0.488155 10.0697 0.209209 9.79079C-0.0697365 9.51184 -0.0697365 9.05958 0.209209 8.78064L3.98985 5L0.209209 1.21936C-0.0697365 0.940416 -0.0697365 0.488155 0.209209 0.209209Z" fill="#252628"></path>
+          </svg>
+        </div>
+      </div>
+      <div @click.stop class="calculator-single-benefit__wrapper-search desctop-none" ref="ContainerForSearch">
+
+<!--        <DsInput-->
+<!--          class="height-56 js&#45;&#45;mobile-search"-->
+<!--          ref="SearchInput"-->
+<!--          :readonly="disabledInput"-->
+<!--          :disabled="disabledInput"-->
+<!--          :model-value="dataField"-->
+<!--          :label="view === 'district' ? item.additionalCoefficient?.districtCoefficient?.placeholder : item.additionalCoefficient?.northernAllowance?.placeholder"-->
+<!--          :preset="view === 'district' ? 'decimal' : 'amount'"-->
+<!--          labelPosition="inside"-->
+<!--          @update:model-value="onModelUpdate"-->
+<!--          :unit="''"-->
+<!--          :maxlength="5"-->
+<!--          :autocomplete="'off'"-->
+<!--          />-->
+        <DsInput
+          class="height-56 js--mobile-search"
+          ref="SearchInput"
+          :readonly="disabledInput"
+          :disabled="disabledInput"
+          :model-value="dataField"
+          :label="''"
+          :placeholder="'Найти...'"
+          :preset="view === 'district' ? 'decimal' : 'amount'"
+          labelPosition="outside"
+          @update:model-value="onModelUpdate"
+          :unit="''"
+          :maxlength="5"
+          :autocomplete="'off'"
+        >
+          <template #icon>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24px" height="24px" fill="none" aria-label="Поиск"
+                 viewBox="0 0 24 24" style="width: var(--icon-size, 24px); height: var(--icon-size, 24px);">
+              <path fill="currentColor" fill-rule="evenodd"
+                    d="M10.5 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12m-8 6a8 8 0 1 1 13.86 5.446l4.847 4.847a1 1 0 0 1-1.414 1.414l-4.973-4.973A8 8 0 0 1 2.5 10"
+                    clip-rule="evenodd"></path>
+            </svg>
+          </template>
+        </DsInput>
+
+      </div>
+
+      <div :class="screenWidth<=480 ? 'overflow-hidden' : ''" class="feed_back__story-wr-search js--scroll-wrap" >
+        <div class="feed_back__story-scroll-inner select-list__wr-search js--scroll" ref="wrSearch">
+          <div class="ds-multiselect__option-item"
+               v-for="item2 in filteredVariants"
+               :class="{ 'active': String(item2.label) === String(dataField) }"
+               :key="item2.id"
+               @click="selectItem(item2.label, $event)">
+            <p class="ds-multiselect__checkbox-label">{{ item2.label }}</p>
+          </div>
+
+        </div>
+
+        <div v-if="screenWidth>480" class="feed_back__story-scrollbar js--scrollbar" aria-hidden="true">
+          <div class="feed_back__story-scrollbar-thumb js--scrollbar-thumb"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import { DsInput } from '@ringsites/ui-components/DsInput';
+import ScrollbarThumb from '../../../modules/scrollbarThumb.js';
+import AddClassBody from '../../../modules/redesign-site/disallow-body-scrolling.js'
+import RemoveClassBody from '../../../modules/redesign-site/allow-body-scrolling.js'
+// import necessaryMethods from '../mixin/necessaryMethods';
+
+export default {
+  name: 'component-district-coefficient',
+  props: {
+    item: { type: Object, required: true },
+    modelValue: { type: [String, Number, Array], default: '' },
+    view: { type: String, default: 'district' } // 'district' или 'northern'
+  },
+  data() {
+    return {
+      screenWidth : window.innerWidth,
+      screenHeight: window.innerHeight,
+      dataField: '',
+      dropDown: false,
+      isUserInteracted: false,
+      isMobile: null,
+      originalWindowHeight: null,
+      resizeTimer: null,
+      disabledInput:true,
+      openedByArrow: false
+    }
+  },
+  computed: {
+    filteredVariants() {
+      // 1. Динамически выбираем массив variant в зависимости от view
+      const variants = this.view === 'district'
+        ? (this.item?.additionalCoefficient?.districtCoefficient?.variant || [])
+        : (this.item?.additionalCoefficient?.northernAllowance?.variant || []);
+
+      const searchQuery = String(this.dataField).trim();
+
+      // 2. Если пользователь еще не печатал или поле пустое, отдаем полный список
+      if (!this.isUserInteracted || !searchQuery || searchQuery === '.') {
+        return variants;
+      }
+
+      // 3. Фильтрация по началу строки
+      return variants.filter(item2 => {
+        return String(item2.label).startsWith(searchQuery);
+      });
+    }
+  },
+  watch: {
+    filteredVariants: {
+      handler(newVal) {
+        // Если мы на десктопе, список пуст, и селект сейчас открыт
+        if (this.screenWidth > 480 && newVal.length === 0 && this.$el.classList.contains('open')) {
+          this.closeModalList(); // Этот метод корректно уберет классы 'open' и 'show-vue'
+        }
+      }
+    },
+    modelValue: {
+      handler(newVal) {
+        let normalizedVal = '';
+        if (Array.isArray(newVal) && newVal.length > 0) {
+          normalizedVal = String(newVal[0].label || newVal[0].value || '');
+        } else {
+          normalizedVal = String(newVal || '');
+        }
+
+        if (this.dataField !== normalizedVal) {
+          this.dataField = normalizedVal;
+          // сбрасываем флаг флаг, так как значение пришло извне, а не от ввода пользователя
+          this.isUserInteracted = false;
+        }
+      },
+      immediate: true
+    },
+    screenWidth(){
+      if (this.screenWidth<=480 && this.$refs.dropdownSearh.classList.contains('open')) {
+        AddClassBody();
+      }
+    }
+  },
+  methods: {
     openDropdown(current) {
       // Закрываем другие открытые селекты на странице
       const parent = current.closest('.js--calculator-body-block') || document;
@@ -33,58 +218,10 @@ openedByArrow: false
         this.disabledInput = false;
       }, 300);
     },
-
------------------------
-    clickdropDown(el) {
-      // Игнорируем клики по крестику очистки или области скролла
-      if (el.target.closest('.ds-input__clear') || el.target.closest('.js--scroll-wrap')) {
-        return;
-      }
-
-      const current = this.$el;
-      const isOpen = current.classList.contains('open');
-      
-      // Определяем, куда именно кликнули
-      const isArrowClick = el.target.closest('.ds-input-icon-arrow');
-      const isInputClick = el.target.closest('.ds-input__field') || el.target.tagName === 'INPUT';
-
-      // СЦЕНАРИЙ 1: Клик по стрелке
-      if (isArrowClick) {
-        if (!isOpen) {
-          this.openDropdown(current);
-          this.openedByArrow = true; // Запоминаем, что открыли стрелкой
-        } else {
-          this.closeModalList();
-          this.openedByArrow = false;
-        }
-        return; // Прерываем выполнение
-      }
-
-      // СЦЕНАРИЙ 2: Клик по полю ввода
-      if (isInputClick) {
-        if (!isOpen) {
-          this.openDropdown(current);
-          this.openedByArrow = false; // Запоминаем, что открыли инпутом
-        } else {
-          // Селект УЖЕ открыт. 
-          // Если он был открыт стрелкой — НЕ закрываем его (просто даем фокус для ввода).
-          // Если он был открыт инпутом — закрываем его (повторный клик = toggle).
-          if (!this.openedByArrow) {
-            this.closeModalList();
-            this.openedByArrow = false;
-          }
-        }
-        return; // Прерываем выполнение
-      }
-
-      // СЦЕНАРИЙ 3: Клик в любое другое место внутри компонента (например, по пустому месту контейнера)
-      if (isOpen) {
-        this.closeModalList();
-        this.openedByArrow = false;
-      }
+    updateScreenWidth() {
+      this.screenWidth = window.innerWidth;
+      this.screenHeight = window.innerHeight;
     },
-------------------------
-
     closeModalList() {
       this.$el.classList.remove('open');
       const bg = this.$el.querySelector('.select__background');
@@ -109,3 +246,179 @@ openedByArrow: false
         RemoveClassBody();
       }
     },
+    clickdropDown(el) {
+      // 1. Игнорируем клики по крестику очистки или области скролла
+      if (el.target.closest('.ds-input__clear') || el.target.closest('.js--scroll-wrap')) {
+        return;
+      }
+
+      const current = this.$el;
+      const isOpen = current.classList.contains('open');
+
+      // 2. НОВОЕ: Если селект УЖЕ открыт, и клик был по основному полю ввода (или самому input),
+      // мы просто выходим из функции. Это позволяет пользователю сразу печатать, не закрывая список.
+      if (isOpen && (el.target.closest('.ds-input__field') || el.target.tagName === 'INPUT')) {
+        return;
+      }
+
+      if (!isOpen) {
+        // Закрываем другие открытые селекты на странице
+        const parent = el.target.closest('.js--calculator-body-block') || document;
+        const openEl = parent.querySelector('.js--select-dropdown-searh.open');
+        if (openEl && openEl !== current) {
+          openEl.classList.remove('open');
+          const openBg = openEl.querySelector('.select__background.show-vue');
+          if (openBg) openBg.classList.remove('show-vue');
+        }
+
+        // Открываем текущий
+        current.classList.add('open');
+        const bg = current.querySelector('.select__background');
+        if (bg) bg.classList.add('show-vue');
+
+        this.$nextTick(() => {
+          this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+          if (this.isMobile && this.screenWidth <= 480) {
+            AddClassBody();
+            this.updateModalHeight();
+            window.addEventListener('resize', this.updateModalHeight);
+            if (window.visualViewport) {
+              window.visualViewport.addEventListener('resize', this.updateModalHeight);
+            }
+          }
+        });
+
+        setTimeout(() => {
+          this.disabledInput = false;
+        }, 300);
+
+      } else {
+        // 3. Если уже открыто, закрываем только если кликнули НЕ в мобильный поиск и НЕ в основное поле
+        if (!el.target.closest('.js--mobile-search') && !el.target.closest('.ds-input__field')) {
+          this.closeModalList();
+        }
+      }
+    },
+    updateModalHeight() {
+      if (this.resizeTimer) clearTimeout(this.resizeTimer);
+
+      this.resizeTimer = setTimeout(() => {
+        const listContainer = this.$refs.wrSearch;
+        if (!listContainer) return;
+
+        const visualHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        const windowHeight = window.innerHeight;
+        const keyboardHeight = windowHeight - visualHeight;
+
+        // МЕНЯЕМ ТОЛЬКО PADDING. Высота самого окна зафиксирована в CSS через 100dvh.
+        // Это гарантирует отсутствие дёрганий.
+        if (this.isMobile && keyboardHeight > 50) {
+          listContainer.style.paddingBottom = `${keyboardHeight + 20}px`;
+        } else {
+          listContainer.style.paddingBottom = '20px';
+        }
+      }, 150);
+    },
+    onModelUpdate(value) {
+      this.isUserInteracted = true;
+
+      // Крестик или внешняя очистка
+      if (value === '' || value === null || value === undefined) {
+        this.dataField = '';
+        this.$emit('update:modelValue', '');
+        return;
+      }
+
+      let val = String(value).replace(/[^\d.,]/g, '').replace(',', '.');
+      const parts = val.split('.');
+
+      // Ограничение до 2 знаков после точки
+      if (parts.length === 2 && parts[1].length > 2) {
+        val = parts[0] + '.' + parts[1].substring(0, 2);
+      }
+
+      const num = parseFloat(val);
+      let correctedVal = val;
+      let needsCorrection = false;
+
+      if (!isNaN(num)) {
+        if (this.view === 'district') {
+          if (num < 1) { correctedVal = '1'; needsCorrection = true; }
+          else if (num >= 3) { correctedVal = '3'; needsCorrection = true; }
+        } else {
+          if (num < 0.1) { correctedVal = '0.1'; needsCorrection = true; }
+          else if (num >= 100) { correctedVal = '100'; needsCorrection = true; }
+        }
+      }
+
+      // Обновляем реактивные данные
+      this.dataField = correctedVal;
+      this.$emit('update:modelValue', this.dataField);
+
+      //  (срабатывает только если значение было изменено)
+      if (needsCorrection) {
+        this.$nextTick(() => {
+          // Ищем активный инпут (пользователь может печатать как в основном, так и в мобильном поиске)
+          const activeEl = document.activeElement;
+          let targetInput = null;
+
+          if (activeEl && activeEl.tagName === 'INPUT') {
+            targetInput = activeEl;
+          } else if (this.$refs.Input?.$el) {
+            targetInput = this.$refs.Input.$el.querySelector('input');
+          } else if (this.$refs.SearchInput?.$el) {
+            targetInput = this.$refs.SearchInput.$el.querySelector('input');
+          }
+
+          if (targetInput && typeof targetInput.setSelectionRange === 'function') {
+            // Принудительно синхронизируем значение в DOM
+            targetInput.value = correctedVal;
+            targetInput.focus();
+
+            // requestAnimationFrame гарантирует, что курсор встанет в конец
+            // ПОСЛЕ того, как DsInput применит свою внутреннюю маску, исключая "прыжки"
+            requestAnimationFrame(() => {
+              targetInput.setSelectionRange(correctedVal.length, correctedVal.length);
+            });
+          }
+        });
+      }
+    },
+    selectItem(label, e) {
+      const parent = e.currentTarget.closest('.js--select-dropdown-searh');
+      this.dataField = String(label);
+
+      //  выбор сделан, режим фильтрации выключен до нового ввода
+      this.isUserInteracted = false;
+
+      const element = e.currentTarget;
+      if (parent) {
+        parent.classList.remove('open');
+        if (parent.querySelector('.select__background')) {
+          parent.querySelector('.select__background').classList.remove('show-vue')
+        }
+      }
+
+      if (this.isMobile && this.screenWidth <= 480) {
+        RemoveClassBody();
+      }
+
+      this.$emit('update:modelValue', this.dataField);
+    },
+  },
+  mounted() {
+    ScrollbarThumb();
+    window.addEventListener('resize', this.updateScreenWidth);
+    this.$nextTick(() => {
+      this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    });
+  },
+  components: {
+    DsInput,
+  }
+};
+</script>
+
+<style scoped>
+
+</style>
