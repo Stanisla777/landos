@@ -1,263 +1,341 @@
-/* eslint-disable */
-import { ref, watch, onBeforeUnmount, nextTick } from 'vue';
+interest paid
+<template>
+  <div class="calculator__container-block">
+    <div class="input-story-container">
+      <DsInput
+        class="height-56"
+        ref="amountInput"
+        v-model="dataField"
+        label="Сумма уплаченных процентов по ипотеке, ₽"
+        preset="amount"
+        labelPosition="inside"
+        :unit="''"
+        :maxlength="100"
+        :autocomplete="'off'"
+      />
+    </div>
+    <div class="ds-hint-under-input">
+      <span class="ds-hint-under-input__text">{{`С начала выплат до конца ${year - 1} года`}}</span>
+      <div data-hint=""
+        :data-content-text="amountInterestTooltipText"
+         data-content-title="Вычет по ипотечным процентам"
+        class="ds-hint-under-input__icon js--content-note-new">
+        <svg data-v-5bbbdd3f="" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2ZM0 12C0 5.37258 5.37258 0 12 0C18.6274 0 24 5.37258 24 12C24 18.6274 18.6274 24 12 24C5.37258 24 0 18.6274 0 12Z" fill="#9d9d9d"></path>
+          <path fill-rule="evenodd" clip-rule="evenodd" d="M10.25 11.25C10.25 10.6977 10.6977 10.25 11.25 10.25H12C12.5523 10.25 13 10.6977 13 11.25V15.5315C13.4313 15.6425 13.75 16.034 13.75 16.5C13.75 17.0523 13.3023 17.5 12.75 17.5H12C11.4477 17.5 11 17.0523 11 16.5V12.2185C10.5687 12.1075 10.25 11.716 10.25 11.25Z" fill="#9d9d9d"></path>
+          <path d="M11.8125 9C12.4338 9 12.9375 8.49632 12.9375 7.875C12.9375 7.25368 12.4338 6.75 11.8125 6.75C11.1912 6.75 10.6875 7.25368 10.6875 7.875C10.6875 8.49632 11.1912 9 11.8125 9Z" fill="#9d9d9d"></path>
+        </svg>
+      </div>
+    </div>
+
+  </div>
+</template>
+<script>
+import store from "../store";
+import { DsInput } from '@ringsites/ui-components/DsInput';
+import { DsTooltip } from '@ringsites/ui-components'
+import {useDebounceStoreSync} from '../composible/useDebounceStoreSync';
+import { useMaxValue } from '../../ComponentsVue/composables/useMaxValue';
+import { ref,computed } from 'vue';
+
+
+
+export default {
+  name: 'component-amount-interest-paid',
+  setup() {
+    const amountInput = ref(null);
+    const { dataField } = useDebounceStoreSync(
+      'ActionInterestPaid',
+      () => store.getters.INTERESTPAID
+    );
+    // --- Вспомогательная функция (аналог метода, но доступна в setup) ---
+    const getMaxAmountForYear = (year, limits) => {
+      if (!year || !limits || !Array.isArray(limits)) return 0;
+
+      const numericYear = Number(year);
+
+      const rule = limits.find((item) => {
+        const start = Number(item.begin);
+        // Если end пустой, null или undefined, считаем его бесконечностью
+        const end = item.end === "" || item.end === null || item.end === undefined
+          ? Infinity
+          : Number(item.end);
+
+        return numericYear >= start && numericYear <= end;
+      });
+
+      return rule ? Number(rule.maxAmount) : 0;
+    };
+
+    // --- Реактивное вычисление текущего лимита ---
+    const currentMaxAmount = computed(() => {
+      //  в setup обращаемся к computed через store.getters напрямую,
+      const year = store.getters.DATAYEAR;
+      const limits = store.getters.MAXAMOUNTINTERESTDEDUCTION || [];
+      return getMaxAmountForYear(year, limits);
+    });
+
+    // --- Подключаем ограничение ---
+    // Передаем currentMaxAmount (это ref). В других компонентах тут может быть просто число 60000000.
+    useMaxValue(dataField, currentMaxAmount, amountInput);
+    return {
+      dataField,
+      amountInput
+    };
+  },
+  data(){
+    return {
+      year:new Date().getFullYear()
+    }
+  },
+  methods:{
+
+
+  },
+  created() {
+
+  },
+  mounted(){
+
+  },
+  computed:{
+    interest_paid() {
+      return store.getters.INTERESTPAID;
+    },
+    transfer_tooltip(){
+      return store.getters.TRANSFERTOOLTIP;
+    },
+    amountInterestTooltipText() {
+      return this.transfer_tooltip?.amountinterest?.info || '';
+    },
+    max_amount_interest_deduction() {
+      return store.getters.MAXAMOUNTINTERESTDEDUCTION;
+    },
+    data_year() {
+      return store.getters.DATAYEAR;
+    },
+
+
+  },
+  watch:{
+
+
+  },
+  components: {
+    DsInput,
+    DsTooltip
+  },
+
+
+
+};
+</script>
+<style scoped>
+</style>
+---------------------
+apartment-prise
+<template>
+  <div class="input-story-container">
+    <DsInput
+      ref="amountInput"
+      class="height-56"
+      v-model="dataField"
+      label="Стоимость недвижимости, ₽"
+      preset="amount"
+      labelPosition="inside"
+      :unit="''"
+      :maxlength="100"
+      :autocomplete="'off'"
+    />
+  </div>
+</template>
+<script>
+import store from "../store";
+import { DsInput } from '@ringsites/ui-components/DsInput';
+import {useDebounceStoreSync} from '../composible/useDebounceStoreSync';
+import { useMaxValue } from '../../ComponentsVue/composables/useMaxValue';
+import { ref } from 'vue';
+
+
+
+export default {
+  name: 'component-apartment-prise',
+  setup() {
+    // 1. Создаем ref для доступа к DOM-элементу инпута
+    const amountInput = ref(null);
+
+    // 2. Инициализируем синхронизацию со Store
+    const { dataField } = useDebounceStoreSync(
+      'ActionApartmentPrice',
+      () => store.getters.APARTMENTPRICE
+    );
+
+    // 3. Применяем ограничение максимального значения
+    useMaxValue(dataField, 60000000, amountInput);
+
+    // 4. Возвращаем переменные для использования в шаблоне
+    return {
+      dataField,
+      amountInput
+    };
+  },
+  data(){
+    return {
+
+    }
+  },
+  methods:{
+
+  },
+  computed:{
+    apartment_price() {
+      return store.getters.APARTMENTPRICE
+    }
+  },
+  created() {
+
+  },
+  mounted(){
+  },
+  watch:{
+
+  },
+  beforeUnmount() {
+
+  },
+  components: {
+    DsInput
+  }
+};
+</script>
+<style scoped>
+</style>
+useDebounceStoreSync.js
+import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import store from "../store";
 import { debounce } from "../../../modules/debounce";
 
-export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsComputed, spouseGetterName = null) {
-  const previousPayments = ref({
-    receive_this_and_other_objects: '',
-    receive_this_objects: '',
-    receive_other_objects: '',
-    for_mortgage_interest: '',
-    otherDeductions: []
-  });
-
+export function useDebounceStoreSync(actionName, getInitialValue) {
+  const dataField = ref('');
   const isInitialized = ref(false);
   const skipNextWatch = ref(true);
-  const isSanitizing = ref(false);
 
-  const debouncedUpdate = debounce((newFields) => {
+  // Создаем debounce-функцию
+  const debouncedUpdate = debounce((newValue) => {
     if (skipNextWatch.value || !isInitialized.value) return;
 
-    const cleanValue = (val) => {
-      const cleanStr = String(val).replace(/\s/g, '');
-      return cleanStr === '' ? '' : (isNaN(parseFloat(cleanStr)) ? cleanStr : parseFloat(cleanStr));
-    };
-
-    const cleanedPayments = {
-      receive_this_and_other_objects: cleanValue(newFields.receive_this_and_other_objects),
-      receive_this_objects: cleanValue(newFields.receive_this_objects),
-      receive_other_objects: cleanValue(newFields.receive_other_objects),
-      for_mortgage_interest: cleanValue(newFields.for_mortgage_interest),
-      otherDeductions: (newFields.otherDeductions || []).map(item => ({
-        ...item,
-        value: cleanValue(item.value)
-      }))
-    };
-
+    const cleanedFields = String(newValue).replace(/\s/g, '');
     store.dispatch('ActionShowLoader', true);
-    store.dispatch(actionName, cleanedPayments)
-      .finally(() => store.dispatch('ActionShowLoader', false));
+
+    // Используем parseInt, так как для стоимости недвижимости дроби обычно не нужны
+    const valueToSave = cleanedFields === '' ? '' : parseInt(cleanedFields, 10);
+
+    store.dispatch(actionName, valueToSave)
+      .finally(() => {
+        store.dispatch('ActionShowLoader', false);
+      });
   }, 500);
 
-  const formatInitial = (val) => {
-    if (val === '' || val === null || val === undefined) return '';
-    return Number(val).toLocaleString('ru-RU');
-  };
+  onMounted(() => {
+    skipNextWatch.value = true;
 
-  const getCleanNumber = (val) => {
-    return parseFloat(String(val || '').replace(/\s/g, '')) || 0;
-  };
+    nextTick(() => {
+      // Получаем значение: поддерживаем как функцию-геттер, так и ComputedRef
+      const val = typeof getInitialValue === 'function'
+        ? getInitialValue()
+        : getInitialValue?.value;
 
-  watch(
-    () => store.getters[storeGetterName],
-    (newVal) => {
-      if (!newVal) return;
-      skipNextWatch.value = true;
-
-      previousPayments.value = {
-        receive_this_and_other_objects: formatInitial(newVal.receive_this_and_other_objects),
-        receive_this_objects: formatInitial(newVal.receive_this_objects),
-        receive_other_objects: formatInitial(newVal.receive_other_objects),
-        for_mortgage_interest: formatInitial(newVal.for_mortgage_interest),
-        otherDeductions: (newVal.otherDeductions || []).map(item => ({
-          ...item,
-          value: formatInitial(item.value)
-        }))
-      };
+      if (val === 0 || val === '' || val === null || val === undefined) {
+        dataField.value = '';
+      } else {
+        // Если в Store число, форматируем его с пробелами для красивого отображения
+        dataField.value = typeof val === 'number' ? val.toLocaleString('ru-RU') : String(val);
+      }
 
       nextTick(() => {
         skipNextWatch.value = false;
         isInitialized.value = true;
       });
-    },
-    { immediate: true, deep: true }
-  );
+    });
+  });
 
-  const applyLimits = (newFields) => {
-    if (!isInitialized.value || isSanitizing.value) return false;
-
-    const apartmentPrice = Number(store.getters.APARTMENTPRICE) || 0;
-    const fundsUsed = Number(store.getters.FUNDSUSED) || 0;
-    const totalInterestAvailable = Number(store.getters.INTERESTPAID) || 0;
-    const isTogether = store.getters.CHECKCALCULATETOGETHER;
-
-    let limits = { ...baseLimitsComputed.value };
-
-    // Базовое ограничение: не больше, чем (Стоимость квартиры - гос. поддержка)
-    const maxBasedOnPrice = Math.max(0, apartmentPrice - fundsUsed);
-
-    // 2. Логика для совместного расчета
-    if (isTogether && spouseGetterName) {
-      const spouseData = store.getters[spouseGetterName] || {};
-      
-      // ⭐ ОПРЕДЕЛЯЕМ ПРИОРИТЕТ: текущий компонент - это муж?
-      const isMan = actionName.includes('Man'); 
-
-      // ==========================================
-      // ⭐ НЕДВИЖИМОСТЬ: ЖЕСТКАЯ ЛОГИКА С ПРИОРИТЕТОМ МУЖА
-      // ==========================================
-      if (isMan) {
-        // Муж имеет приоритет: его лимит = (Стоимость квартиры - господдержка), но не больше макс. вычета
-        limits.receive_this_objects = Math.min(limits.receive_this_objects, maxBasedOnPrice);
-      } else {
-        // Супруга получает только остаток после вычета доли мужа
-        const manPropertyUsed = getCleanNumber(spouseData.receive_this_objects);
-        const remainingPropertyForWife = Math.max(0, maxBasedOnPrice - manPropertyUsed);
-        limits.receive_this_objects = Math.min(limits.receive_this_objects, remainingPropertyForWife);
-      }
-
-      // ==========================================
-      // ⭐ ПРОЦЕНТЫ: ЖЕСТКАЯ ЛОГИКА С ПРИОРИТЕТОМ МУЖА
-      // ==========================================
-      if (isMan) {
-        // Муж имеет приоритет: его лимит равен общей сумме процентов
-        limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, totalInterestAvailable);
-      } else {
-        // Супруга получает только остаток после вычета доли мужа
-        const manInterestUsed = getCleanNumber(spouseData.for_mortgage_interest);
-        const remainingInterestForWife = Math.max(0, totalInterestAvailable - manInterestUsed);
-        limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, remainingInterestForWife);
-      }
-    } else {
-      // Если расчет не вместе, лимиты просто равны общим доступным суммам
-      limits.receive_this_objects = Math.min(limits.receive_this_objects, maxBasedOnPrice);
-      limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, totalInterestAvailable);
-    }
-
-    let needsCorrection = false;
-    const correctedFields = JSON.parse(JSON.stringify(newFields));
-
-    // Функция проверки с поддержкой ввода '0' при лимите 0
-    const checkFlat = (key, maxLimit) => {
-      const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
-      if (cleanStr === '') return;
-
-      const num = parseFloat(cleanStr);
-      if (isNaN(num)) return;
-
-      // Если лимит 0 или меньше, разрешаем вводить только 0.
-      if (maxLimit <= 0) {
-        if (num > 0) {
-          correctedFields[key] = '0';
-          needsCorrection = true;
-        }
-        return;
-      }
-
-      // Стандартная проверка на превышение лимита
-      if (num > maxLimit) {
-        correctedFields[key] = Number(maxLimit).toLocaleString('ru-RU');
-        needsCorrection = true;
-      }
-    };
-
-    checkFlat('receive_this_and_other_objects', limits.receive_this_and_other_objects);
-    checkFlat('receive_this_objects', limits.receive_this_objects);
-    checkFlat('receive_other_objects', limits.receive_other_objects);
-    checkFlat('for_mortgage_interest', limits.for_mortgage_interest);
-
-    if (Array.isArray(correctedFields.otherDeductions)) {
-      correctedFields.otherDeductions.forEach((item, index) => {
-        const cleanStr = String(item.value).replace(/\s/g, '');
-        const num = parseFloat(cleanStr);
-        if (!isNaN(num) && num > 900000) {
-          correctedFields.otherDeductions[index].value = Number(900000).toLocaleString('ru-RU');
-          needsCorrection = true;
-        }
-      });
-    }
-
-    if (needsCorrection) {
-      isSanitizing.value = true;
-      skipNextWatch.value = true;
-
-      let correctedKey = null;
-      let correctedVal = null;
-
-      const flatKeys = ['receive_this_and_other_objects', 'receive_this_objects', 'receive_other_objects', 'for_mortgage_interest'];
-      for (const key of flatKeys) {
-        if (String(correctedFields[key]) !== String(newFields[key])) {
-          correctedKey = key;
-          correctedVal = correctedFields[key];
-          break;
-        }
-      }
-
-      if (!correctedKey && Array.isArray(newFields.otherDeductions)) {
-        for (let i = 0; i < newFields.otherDeductions.length; i++) {
-          if (String(correctedFields.otherDeductions[i].value) !== String(newFields.otherDeductions[i].value)) {
-            correctedKey = `otherDeductions_${i}`;
-            correctedVal = correctedFields.otherDeductions[i].value;
-            break;
-          }
-        }
-      }
-
-      if (correctedKey && correctedVal !== null) {
-        if (correctedKey.startsWith('otherDeductions_')) {
-          const idx = parseInt(correctedKey.split('_')[1]);
-          previousPayments.value.otherDeductions[idx].value = correctedVal;
-        } else {
-          previousPayments.value[correctedKey] = correctedVal;
-        }
-
-        nextTick(() => {
-          if (correctedVal === '') {
-            isSanitizing.value = false;
-            skipNextWatch.value = false;
-            return;
-          }
-
-          let target = document.activeElement;
-          if (target && target.tagName !== 'INPUT') {
-            target = target.querySelector('input') || (target.parentElement && target.parentElement.querySelector('input'));
-          }
-
-          if (target && typeof target.setSelectionRange === 'function') {
-            target.value = String(correctedVal);
-            target.focus();
-            requestAnimationFrame(() => {
-              target.setSelectionRange(String(correctedVal).length, String(correctedVal).length);
-            });
-          }
-
-          isSanitizing.value = false;
-          skipNextWatch.value = false;
-        });
-
-        return true;
-      }
-    }
-
-    return false;
-  };
-
-  watch(
-    () => previousPayments.value,
-    (newFields) => {
-      if (skipNextWatch.value || !isInitialized.value || isSanitizing.value) return;
-      const wasCorrected = applyLimits(newFields);
-      if (!wasCorrected) {
-        debouncedUpdate(newFields);
-      }
-    },
-    { deep: true }
-  );
-
-  watch(
-    () => [baseLimitsComputed.value, store.getters.CHECKCALCULATETOGETHER, spouseGetterName ? store.getters[spouseGetterName] : null],
-    () => {
-      if (isInitialized.value) {
-        applyLimits(previousPayments.value);
-      }
-    },
-    { deep: true }
-  );
+  watch(dataField, (newValue) => {
+    if (skipNextWatch.value || !isInitialized.value) return;
+    debouncedUpdate(newValue);
+  });
 
   onBeforeUnmount(() => {
     debouncedUpdate.cancel();
   });
 
-  return { previousPayments };
+  // Возвращаем только то, что нужно компоненту
+  return {
+    dataField,
+    isInitialized,
+    skipNextWatch
+  };
 }
+useMaxValue.js
+
+/* eslint-disable */
+import { watch, nextTick, unref } from 'vue';
+
+export function useMaxValue(modelRef, maxValueRef, inputRef = null) {
+
+  const applyLimit = async () => {
+    const currentVal = modelRef.value;
+
+    if (!currentVal && currentVal !== '0') return;
+
+    const maxVal = unref(maxValueRef);
+
+    // if (maxVal === null || maxVal === undefined || maxVal === '') return; //было раньше
+
+    if (maxVal === null || maxVal === undefined) return;
+
+    const cleanStr = String(currentVal).replace(/\s/g, '');
+    const num = parseFloat(cleanStr);
+
+    if (isNaN(num) || num <= maxVal) {
+      return;
+    }
+
+    const maxFormatted = Number(maxVal).toLocaleString('ru-RU');
+
+    if (currentVal === maxFormatted) return;
+
+    //  Применяем то же решение, которое сработало в компоненте
+    modelRef.value = maxFormatted;
+
+    // Ждем следующего тика, чтобы Vue обновил реактивные данные
+    await nextTick();
+
+    // Работаем напрямую с активным DOM-элементом, минуя сложные внутренние механизмы компонента
+    const activeInput = document.activeElement;
+
+    if (activeInput && activeInput.tagName === 'INPUT' && typeof activeInput.setSelectionRange === 'function') {
+      // Принудительно синхронизируем значение в DOM (на случай, если маска DsInput "отстала")
+      activeInput.value = maxFormatted;
+      activeInput.focus();
+
+      // Ждем отрисовки кадра и ставим курсор в конец
+      requestAnimationFrame(() => {
+        activeInput.setSelectionRange(maxFormatted.length, maxFormatted.length);
+      });
+    }
+  };
+
+  // Следим за вводом пользователя
+  watch(modelRef, () => {
+    applyLimit();
+  });
+
+  // Следим за изменением самого лимита
+  watch(
+    () => unref(maxValueRef),
+    () => {
+      applyLimit();
+    }
+  );
+}
+
