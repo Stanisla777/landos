@@ -77,33 +77,42 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
   const applyLimits = (newFields) => {
     if (!isInitialized.value || isSanitizing.value) return false;
 
-    // Получаем актуальные данные для расчёта
     const apartmentPrice = Number(store.getters.APARTMENTPRICE) || 0;
     const fundsUsed = Number(store.getters.FUNDSUSED) || 0;
+    const totalInterestAvailable = Number(store.getters.INTERESTPAID) || 0;
     const isTogether = store.getters.CHECKCALCULATETOGETHER;
 
     let limits = { ...baseLimitsComputed.value };
 
-    //  Ограничение по стоимости квартиры работает ВСЕГДА
-    // (и для одного человека, и для супругов)
+    // 1. Ограничение по стоимости квартиры работает ВСЕГДА (как в вашей рабочей версии)
     const maxBasedOnPrice = Math.max(0, apartmentPrice - fundsUsed);
-
-    // Лимит не может быть больше, чем (Стоимость квартиры - гос. поддержка)
     limits.receive_this_objects = Math.min(limits.receive_this_objects, maxBasedOnPrice);
 
-    // Если расчет вместе с супругом, дополнительно вычитаем то, что уже использовал супруг
+    // 2. Логика для совместного расчета
     if (isTogether && spouseGetterName) {
       const spouseData = store.getters[spouseGetterName] || {};
+      
+      // Недвижимость: оставляем рабочую логику "остатка"
       const spousePropertyUsed = getCleanNumber(spouseData.receive_this_objects);
-
       const remainingForCurrentUser = Math.max(0, maxBasedOnPrice - spousePropertyUsed);
       limits.receive_this_objects = Math.min(limits.receive_this_objects, remainingForCurrentUser);
 
-      // Аналогично для процентов по ипотеке
-      const totalInterestAvailable = Number(store.getters.INTERESTPAID) || 0;
-      const spouseInterestUsed = getCleanNumber(spouseData.for_mortgage_interest);
-      const remainingInterest = Math.max(0, totalInterestAvailable - spouseInterestUsed);
-      limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, remainingInterest);
+      // ⭐ ПРОЦЕНТЫ: ЖЕСТКАЯ ЛОГИКА С ПРИОРИТЕТОМ МУЖА (чтобы избежать гонки состояний)
+      // Определяем, является ли текущий компонент компонентом Мужа
+      const isMan = actionName.includes('Man'); 
+
+      if (isMan) {
+        // Муж имеет абсолютный приоритет: его лимит равен общей сумме процентов
+        limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, totalInterestAvailable);
+      } else {
+        // Супруга получает только остаток после вычета доли мужа
+        const manInterestUsed = getCleanNumber(spouseData.for_mortgage_interest);
+        const remainingInterestForWife = Math.max(0, totalInterestAvailable - manInterestUsed);
+        limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, remainingInterestForWife);
+      }
+    } else {
+      // Если расчет не вместе, лимит процентов просто равен общей сумме
+      limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, totalInterestAvailable);
     }
 
     let needsCorrection = false;
