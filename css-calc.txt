@@ -1,69 +1,111 @@
-  watch: {
-    // ... ваш существующий watch для modelValue ...
+openedByArrow: false
 
-    // ⭐ НОВЫЙ WATCHER: Автоматическое закрытие, если на десктопе не найдено совпадений
-    filteredVariants: {
-      handler(newVal) {
-        // Если мы на десктопе, список пуст, и селект сейчас открыт
-        if (this.screenWidth > 480 && newVal.length === 0 && this.$el.classList.contains('open')) {
-          this.closeModalList(); // Этот метод корректно уберет классы 'open' и 'show-vue'
-        }
+--------------------
+
+    openDropdown(current) {
+      // Закрываем другие открытые селекты на странице
+      const parent = current.closest('.js--calculator-body-block') || document;
+      const openEl = parent.querySelector('.js--select-dropdown-searh.open');
+      if (openEl && openEl !== current) {
+        openEl.classList.remove('open');
+        const openBg = openEl.querySelector('.select__background.show-vue');
+        if (openBg) openBg.classList.remove('show-vue');
       }
+
+      // Открываем текущий
+      current.classList.add('open');
+      const bg = current.querySelector('.select__background');
+      if (bg) bg.classList.add('show-vue');
+
+      this.$nextTick(() => {
+        this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        if (this.isMobile && this.screenWidth <= 480) {
+          AddClassBody();
+          this.updateModalHeight();
+          window.addEventListener('resize', this.updateModalHeight);
+          if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', this.updateModalHeight);
+          }
+        }
+      });
+
+      setTimeout(() => {
+        this.disabledInput = false;
+      }, 300);
     },
 
-    // ... ваш существующий watch для screenWidth ...
-  },
-
+-----------------------
     clickdropDown(el) {
-      // 1. Игнорируем клики по крестику очистки или области скролла
+      // Игнорируем клики по крестику очистки или области скролла
       if (el.target.closest('.ds-input__clear') || el.target.closest('.js--scroll-wrap')) {
         return;
       }
 
       const current = this.$el;
       const isOpen = current.classList.contains('open');
+      
+      // Определяем, куда именно кликнули
+      const isArrowClick = el.target.closest('.ds-input-icon-arrow');
+      const isInputClick = el.target.closest('.ds-input__field') || el.target.tagName === 'INPUT';
 
-      // ⭐ 2. НОВОЕ: Если селект УЖЕ открыт, и клик был по основному полю ввода (или самому input),
-      // мы просто выходим из функции. Это позволяет пользователю сразу печатать, не закрывая список.
-      if (isOpen && (el.target.closest('.ds-input__field') || el.target.tagName === 'INPUT')) {
-        return; 
+      // СЦЕНАРИЙ 1: Клик по стрелке
+      if (isArrowClick) {
+        if (!isOpen) {
+          this.openDropdown(current);
+          this.openedByArrow = true; // Запоминаем, что открыли стрелкой
+        } else {
+          this.closeModalList();
+          this.openedByArrow = false;
+        }
+        return; // Прерываем выполнение
       }
 
-      if (!isOpen) {
-        // Закрываем другие открытые селекты на странице
-        const parent = el.target.closest('.js--calculator-body-block') || document;
-        const openEl = parent.querySelector('.js--select-dropdown-searh.open');
-        if (openEl && openEl !== current) {
-          openEl.classList.remove('open');
-          const openBg = openEl.querySelector('.select__background.show-vue');
-          if (openBg) openBg.classList.remove('show-vue');
-        }
-
-        // Открываем текущий
-        current.classList.add('open');
-        const bg = current.querySelector('.select__background');
-        if (bg) bg.classList.add('show-vue');
-
-        this.$nextTick(() => {
-          this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-          if (this.isMobile && this.screenWidth <= 480) {
-            AddClassBody();
-            this.updateModalHeight();
-            window.addEventListener('resize', this.updateModalHeight);
-            if (window.visualViewport) {
-              window.visualViewport.addEventListener('resize', this.updateModalHeight);
-            }
+      // СЦЕНАРИЙ 2: Клик по полю ввода
+      if (isInputClick) {
+        if (!isOpen) {
+          this.openDropdown(current);
+          this.openedByArrow = false; // Запоминаем, что открыли инпутом
+        } else {
+          // Селект УЖЕ открыт. 
+          // Если он был открыт стрелкой — НЕ закрываем его (просто даем фокус для ввода).
+          // Если он был открыт инпутом — закрываем его (повторный клик = toggle).
+          if (!this.openedByArrow) {
+            this.closeModalList();
+            this.openedByArrow = false;
           }
-        });
-        
-        setTimeout(() => {
-          this.disabledInput = false;
-        }, 300);
-
-      } else {
-        // 3. Если уже открыто, закрываем только если кликнули НЕ в мобильный поиск и НЕ в основное поле
-        if (!el.target.closest('.js--mobile-search') && !el.target.closest('.ds-input__field')) {
-          this.closeModalList();
         }
+        return; // Прерываем выполнение
+      }
+
+      // СЦЕНАРИЙ 3: Клик в любое другое место внутри компонента (например, по пустому месту контейнера)
+      if (isOpen) {
+        this.closeModalList();
+        this.openedByArrow = false;
+      }
+    },
+------------------------
+
+    closeModalList() {
+      this.$el.classList.remove('open');
+      const bg = this.$el.querySelector('.select__background');
+      if (bg) bg.classList.remove('show-vue');
+
+      if (this.resizeTimer) clearTimeout(this.resizeTimer);
+
+      window.removeEventListener('resize', this.updateModalHeight);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', this.updateModalHeight);
+      }
+
+      if (this.$refs.wrSearch) {
+        this.$refs.wrSearch.style.paddingBottom = '';
+      }
+      this.disabledInput = true;
+      this.isUserInteracted = false;
+      this.openedByArrow = false; // ⭐ Сбрасываем флаг при закрытии
+
+      this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      if (this.isMobile && this.screenWidth <= 480) {
+        RemoveClassBody();
       }
     },
