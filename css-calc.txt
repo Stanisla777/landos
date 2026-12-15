@@ -84,25 +84,34 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
 
     let limits = { ...baseLimitsComputed.value };
 
-    // 1. Ограничение по стоимости квартиры работает ВСЕГДА (как в вашей рабочей версии)
+    // Базовое ограничение: не больше, чем (Стоимость квартиры - гос. поддержка)
     const maxBasedOnPrice = Math.max(0, apartmentPrice - fundsUsed);
-    limits.receive_this_objects = Math.min(limits.receive_this_objects, maxBasedOnPrice);
 
     // 2. Логика для совместного расчета
     if (isTogether && spouseGetterName) {
       const spouseData = store.getters[spouseGetterName] || {};
       
-      // Недвижимость: оставляем рабочую логику "остатка"
-      const spousePropertyUsed = getCleanNumber(spouseData.receive_this_objects);
-      const remainingForCurrentUser = Math.max(0, maxBasedOnPrice - spousePropertyUsed);
-      limits.receive_this_objects = Math.min(limits.receive_this_objects, remainingForCurrentUser);
-
-      // ⭐ ПРОЦЕНТЫ: ЖЕСТКАЯ ЛОГИКА С ПРИОРИТЕТОМ МУЖА (чтобы избежать гонки состояний)
-      // Определяем, является ли текущий компонент компонентом Мужа
+      // ⭐ ОПРЕДЕЛЯЕМ ПРИОРИТЕТ: текущий компонент - это муж?
       const isMan = actionName.includes('Man'); 
 
+      // ==========================================
+      // ⭐ НЕДВИЖИМОСТЬ: ЖЕСТКАЯ ЛОГИКА С ПРИОРИТЕТОМ МУЖА
+      // ==========================================
       if (isMan) {
-        // Муж имеет абсолютный приоритет: его лимит равен общей сумме процентов
+        // Муж имеет приоритет: его лимит = (Стоимость квартиры - господдержка), но не больше макс. вычета
+        limits.receive_this_objects = Math.min(limits.receive_this_objects, maxBasedOnPrice);
+      } else {
+        // Супруга получает только остаток после вычета доли мужа
+        const manPropertyUsed = getCleanNumber(spouseData.receive_this_objects);
+        const remainingPropertyForWife = Math.max(0, maxBasedOnPrice - manPropertyUsed);
+        limits.receive_this_objects = Math.min(limits.receive_this_objects, remainingPropertyForWife);
+      }
+
+      // ==========================================
+      // ⭐ ПРОЦЕНТЫ: ЖЕСТКАЯ ЛОГИКА С ПРИОРИТЕТОМ МУЖА
+      // ==========================================
+      if (isMan) {
+        // Муж имеет приоритет: его лимит равен общей сумме процентов
         limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, totalInterestAvailable);
       } else {
         // Супруга получает только остаток после вычета доли мужа
@@ -111,7 +120,8 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
         limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, remainingInterestForWife);
       }
     } else {
-      // Если расчет не вместе, лимит процентов просто равен общей сумме
+      // Если расчет не вместе, лимиты просто равны общим доступным суммам
+      limits.receive_this_objects = Math.min(limits.receive_this_objects, maxBasedOnPrice);
       limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, totalInterestAvailable);
     }
 
