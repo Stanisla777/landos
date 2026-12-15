@@ -1,34 +1,101 @@
+/* eslint-disable */
+import { ref, watch, onBeforeUnmount, nextTick } from 'vue';
+import store from "../store";
+import { debounce } from "../../../modules/debounce";
+
+export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsComputed, spouseGetterName = null) {
+  const previousPayments = ref({
+    receive_this_and_other_objects: '',
+    receive_this_objects: '',
+    receive_other_objects: '',
+    for_mortgage_interest: '',
+    otherDeductions: []
+  });
+
+  const isInitialized = ref(false);
+  const skipNextWatch = ref(true);
+  const isSanitizing = ref(false);
+
+  const debouncedUpdate = debounce((newFields) => {
+    if (skipNextWatch.value || !isInitialized.value) return;
+
+    const cleanValue = (val) => {
+      const cleanStr = String(val).replace(/\s/g, '');
+      return cleanStr === '' ? '' : (isNaN(parseFloat(cleanStr)) ? cleanStr : parseFloat(cleanStr));
+    };
+
+    const cleanedPayments = {
+      receive_this_and_other_objects: cleanValue(newFields.receive_this_and_other_objects),
+      receive_this_objects: cleanValue(newFields.receive_this_objects),
+      receive_other_objects: cleanValue(newFields.receive_other_objects),
+      for_mortgage_interest: cleanValue(newFields.for_mortgage_interest),
+      otherDeductions: (newFields.otherDeductions || []).map(item => ({
+        ...item,
+        value: cleanValue(item.value)
+      }))
+    };
+
+    store.dispatch('ActionShowLoader', true);
+    store.dispatch(actionName, cleanedPayments)
+      .finally(() => store.dispatch('ActionShowLoader', false));
+  }, 500);
+
+  const formatInitial = (val) => {
+    if (val === '' || val === null || val === undefined) return '';
+    return Number(val).toLocaleString('ru-RU');
+  };
+
+  const getCleanNumber = (val) => {
+    return parseFloat(String(val || '').replace(/\s/g, '')) || 0;
+  };
+
+  watch(
+    () => store.getters[storeGetterName],
+    (newVal) => {
+      if (!newVal) return;
+      skipNextWatch.value = true;
+
+      previousPayments.value = {
+        receive_this_and_other_objects: formatInitial(newVal.receive_this_and_other_objects),
+        receive_this_objects: formatInitial(newVal.receive_this_objects),
+        receive_other_objects: formatInitial(newVal.receive_other_objects),
+        for_mortgage_interest: formatInitial(newVal.for_mortgage_interest),
+        otherDeductions: (newVal.otherDeductions || []).map(item => ({
+          ...item,
+          value: formatInitial(item.value)
+        }))
+      };
+
+      nextTick(() => {
+        skipNextWatch.value = false;
+        isInitialized.value = true;
+      });
+    },
+    { immediate: true, deep: true }
+  );
+
   const applyLimits = (newFields) => {
     if (!isInitialized.value || isSanitizing.value) return false;
 
-    // Получаем актуальные данные из Store
     const apartmentPrice = Number(store.getters.APARTMENTPRICE) || 0;
     const fundsUsed = Number(store.getters.FUNDSUSED) || 0;
-    const totalInterestAvailable = Number(store.getters.INTERESTPAID) || 0;
+    const totalInterest = Number(store.getters.INTERESTPAID) || 0;
     const isTogether = store.getters.CHECKCALCULATETOGETHER;
 
     let limits = { ...baseLimitsComputed.value };
 
-    // Ограничение по стоимости квартиры работает ВСЕГДА
+    // 1. Ограничение по недвижимости (всегда работает)
     const maxBasedOnPrice = Math.max(0, apartmentPrice - fundsUsed);
     limits.receive_this_objects = Math.min(limits.receive_this_objects, maxBasedOnPrice);
 
-    // ⭐ НОВАЯ ЛОГИКА: КАСКАДНЫЙ ПЕРЕСЧЁТ ПРОЦЕНТОВ ДЛЯ СУПРУГОВ
+    // 2. ЖЕЛЕЗОБЕТОННОЕ ПРАВИЛО ДЛЯ ПРОЦЕНТОВ ПРИ СОВМЕСТНОМ РАСЧЕТЕ
+    let interestLimit = totalInterest;
     if (isTogether && spouseGetterName) {
       const spouseData = store.getters[spouseGetterName] || {};
-      
-      // 1. Вычисляем остаток для текущего пользователя по недвижимости
-      const spousePropertyUsed = getCleanNumber(spouseData.receive_this_objects);
-      const remainingForCurrentUser = Math.max(0, maxBasedOnPrice - spousePropertyUsed);
-      limits.receive_this_objects = Math.min(limits.receive_this_objects, remainingForCurrentUser);
-
-      // 2. Вычисляем остаток для текущего пользователя по процентам
       const spouseInterestUsed = getCleanNumber(spouseData.for_mortgage_interest);
-      const remainingInterest = Math.max(0, totalInterestAvailable - spouseInterestUsed);
-      limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, remainingInterest);
-    } else {
-      // Если расчет не вместе, лимит просто равен общему значению
-      limits.for_mortgage_interest = totalInterestAvailable;
+      
+      // Мой лимит = Общий лимит МИНУС то, что уже занял супруг. Не может быть меньше 0.
+      interestLimit = Math.max(0, totalInterest - spouseInterestUsed);
     }
 
     let needsCorrection = false;
@@ -59,29 +126,8 @@
     checkFlat('receive_this_objects', limits.receive_this_objects);
     checkFlat('receive_other_objects', limits.receive_other_objects);
     
-    // ⭐ ПРОВЕРКА ПРОЦЕНТОВ С УЧЕТОМ ОБЩЕГО ЛИМИТА И ПРИОРИТЕТА
-    if (isTogether && spouseGetterName) {
-      const currentUserInterest = getCleanNumber(newFields.for_mortgage_interest);
-      const spouseData = store.getters[spouseGetterName] || {};
-      const spouseCurrentInterest = getCleanNumber(spouseData.for_mortgage_interest);
-      
-      // Текущий пользователь имеет право на весь доступный лимит (totalInterestAvailable), 
-      // но он может использовать только то, что осталось после супруга.
-      // Однако, если мы меняем БАЗОВОЕ поле (totalInterestAvailable), муж должен сохранить свое значение,
-      // а жена должна быть ограничена остатком.
-      
-      // Определяем, кто является "первым" (муж). В нашем случае компонент-муж вызывает этот композабл.
-      // Для компонента-жены мы будем применять другой подход через watch ниже.
-      
-      // Для текущего пользователя (мужа) лимит всегда равен totalInterestAvailable (если он первый)
-      // Но если база уменьшилась ниже его ввода, его поле должно обрезаться.
-      if (currentUserInterest > totalInterestAvailable) {
-        correctedFields.for_mortgage_interest = Number(totalInterestAvailable).toLocaleString('ru-RU');
-        needsCorrection = true;
-      }
-    } else {
-      checkFlat('for_mortgage_interest', limits.for_mortgage_interest);
-    }
+    // Применяем рассчитанный interestLimit к полю процентов
+    checkFlat('for_mortgage_interest', interestLimit);
 
     if (Array.isArray(correctedFields.otherDeductions)) {
       correctedFields.otherDeductions.forEach((item, index) => {
@@ -159,38 +205,59 @@
     return false;
   };
 
---------------------------------------
-
-  // ⭐ ДОБАВЬТЕ ЭТО ПОСЛЕ ОСНОВНОГО WATCH:
+  // 1. Следим за вводом пользователя в текущем компоненте
   watch(
-    () => store.getters.INTERESTPAID,
-    (newTotalInterest) => {
-      if (!isInitialized.value || !spouseGetterName || !store.getters.CHECKCALCULATETOGETHER) return;
-
-      const limit = Number(newTotalInterest) || 0;
-      const currentUserValue = getCleanNumber(previousPayments.value.for_mortgage_interest);
-      const spouseData = store.getters[spouseGetterName] || {};
-      const spouseValue = getCleanNumber(spouseData.for_mortgage_interest);
-
-      // Если сумма введенная обоими супругами превышает новый лимит
-      if (currentUserValue + spouseValue > limit) {
-        // Приоритет у текущего пользователя (мужа): он сохраняет свое значение, 
-        // если оно само по себе не больше нового лимита
-        if (currentUserValue <= limit) {
-          // Мужу ничего менять не нужно, его значение валидно
-          // Жена должна получить остаток
-          const remainingForSpouse = Math.max(0, limit - currentUserValue);
-          
-          // Принудительно обновляем поле жены через dispatch (так как она в другом компоненте)
-          // Это можно сделать,dispatch'нув действие в стор или напрямую мутируя state, если у вас есть такой механизм.
-          // Проще всего - вызвать applyLimits для текущего компонента, чтобы он сам пересчитался, 
-          // а для жены это сделает её собственный watcher.
-        } else {
-          // Даже муж превысил новый лимит -> его поле обрезается до лимита, жена обнуляется
-          previousPayments.value.for_mortgage_interest = Number(limit).toLocaleString('ru-RU');
-          // Поле жены обнулится автоматически, так как её watch увидит, что лимит стал 0 (limit - муж > limit)
-        }
+    () => previousPayments.value,
+    (newFields) => {
+      if (skipNextWatch.value || !isInitialized.value || isSanitizing.value) return;
+      const wasCorrected = applyLimits(newFields);
+      if (!wasCorrected) {
+        debouncedUpdate(newFields);
       }
     },
     { deep: true }
   );
+
+  // 2. Следим за изменением базовых лимитов и галочки "Рассчитать вместе"
+  watch(
+    () => [baseLimitsComputed.value, store.getters.CHECKCALCULATETOGETHER],
+    () => {
+      if (isInitialized.value) {
+        applyLimits(previousPayments.value);
+      }
+    },
+    { deep: true }
+  );
+
+  //  Следим за изменением ОБЩЕЙ суммы процентов (INTERESTPAID)
+  // Если общая сумма меняется, мы обязаны пересчитать лимит текущего пользователя, 
+  // чтобы его значение + значение супруга не превысили новую общую сумму.
+  watch(
+    () => store.getters.INTERESTPAID,
+    () => {
+      if (isInitialized.value) {
+        applyLimits(previousPayments.value);
+      }
+    },
+    { deep: true }
+  );
+
+  // 4. Следим за изменением данных СУПРУГА, чтобы мгновенно обновить наш лимит
+  if (spouseGetterName) {
+    watch(
+      () => store.getters[spouseGetterName],
+      () => {
+        if (isInitialized.value) {
+          applyLimits(previousPayments.value);
+        }
+      },
+      { deep: true }
+    );
+  }
+
+  onBeforeUnmount(() => {
+    debouncedUpdate.cancel();
+  });
+
+  return { previousPayments };
+}
