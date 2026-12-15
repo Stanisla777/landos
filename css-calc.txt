@@ -77,30 +77,39 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
   const applyLimits = (newFields) => {
     if (!isInitialized.value || isSanitizing.value) return false;
 
+    // Получаем актуальные данные для расчёта
     const apartmentPrice = Number(store.getters.APARTMENTPRICE) || 0;
     const fundsUsed = Number(store.getters.FUNDSUSED) || 0;
-    const totalInterest = Number(store.getters.INTERESTPAID) || 0;
     const isTogether = store.getters.CHECKCALCULATETOGETHER;
 
     let limits = { ...baseLimitsComputed.value };
 
-    // 1. Ограничение по недвижимости (всегда работает)
+    //  Ограничение по стоимости квартиры работает ВСЕГДА
+    // (и для одного человека, и для супругов)
     const maxBasedOnPrice = Math.max(0, apartmentPrice - fundsUsed);
+
+    // Лимит не может быть больше, чем (Стоимость квартиры - гос. поддержка)
     limits.receive_this_objects = Math.min(limits.receive_this_objects, maxBasedOnPrice);
 
-    // 2. ЖЕЛЕЗОБЕТОННОЕ ПРАВИЛО ДЛЯ ПРОЦЕНТОВ ПРИ СОВМЕСТНОМ РАСЧЕТЕ
-    let interestLimit = totalInterest;
+    // Если расчет вместе с супругом, дополнительно вычитаем то, что уже использовал супруг
     if (isTogether && spouseGetterName) {
       const spouseData = store.getters[spouseGetterName] || {};
+      const spousePropertyUsed = getCleanNumber(spouseData.receive_this_objects);
+
+      const remainingForCurrentUser = Math.max(0, maxBasedOnPrice - spousePropertyUsed);
+      limits.receive_this_objects = Math.min(limits.receive_this_objects, remainingForCurrentUser);
+
+      // Аналогично для процентов по ипотеке
+      const totalInterestAvailable = Number(store.getters.INTERESTPAID) || 0;
       const spouseInterestUsed = getCleanNumber(spouseData.for_mortgage_interest);
-      
-      // Мой лимит = Общий лимит МИНУС то, что уже занял супруг. Не может быть меньше 0.
-      interestLimit = Math.max(0, totalInterest - spouseInterestUsed);
+      const remainingInterest = Math.max(0, totalInterestAvailable - spouseInterestUsed);
+      limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, remainingInterest);
     }
 
     let needsCorrection = false;
     const correctedFields = JSON.parse(JSON.stringify(newFields));
 
+    // Функция проверки с поддержкой ввода '0' при лимите 0
     const checkFlat = (key, maxLimit) => {
       const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
       if (cleanStr === '') return;
@@ -108,6 +117,7 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
       const num = parseFloat(cleanStr);
       if (isNaN(num)) return;
 
+      // Если лимит 0 или меньше, разрешаем вводить только 0.
       if (maxLimit <= 0) {
         if (num > 0) {
           correctedFields[key] = '0';
@@ -116,6 +126,7 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
         return;
       }
 
+      // Стандартная проверка на превышение лимита
       if (num > maxLimit) {
         correctedFields[key] = Number(maxLimit).toLocaleString('ru-RU');
         needsCorrection = true;
@@ -125,9 +136,7 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
     checkFlat('receive_this_and_other_objects', limits.receive_this_and_other_objects);
     checkFlat('receive_this_objects', limits.receive_this_objects);
     checkFlat('receive_other_objects', limits.receive_other_objects);
-    
-    // Применяем рассчитанный interestLimit к полю процентов
-    checkFlat('for_mortgage_interest', interestLimit);
+    checkFlat('for_mortgage_interest', limits.for_mortgage_interest);
 
     if (Array.isArray(correctedFields.otherDeductions)) {
       correctedFields.otherDeductions.forEach((item, index) => {
@@ -205,7 +214,6 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
     return false;
   };
 
-  // 1. Следим за вводом пользователя в текущем компоненте
   watch(
     () => previousPayments.value,
     (newFields) => {
@@ -218,9 +226,8 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
     { deep: true }
   );
 
-  // 2. Следим за изменением базовых лимитов и галочки "Рассчитать вместе"
   watch(
-    () => [baseLimitsComputed.value, store.getters.CHECKCALCULATETOGETHER],
+    () => [baseLimitsComputed.value, store.getters.CHECKCALCULATETOGETHER, spouseGetterName ? store.getters[spouseGetterName] : null],
     () => {
       if (isInitialized.value) {
         applyLimits(previousPayments.value);
@@ -228,32 +235,6 @@ export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsC
     },
     { deep: true }
   );
-
-  //  Следим за изменением ОБЩЕЙ суммы процентов (INTERESTPAID)
-  // Если общая сумма меняется, мы обязаны пересчитать лимит текущего пользователя, 
-  // чтобы его значение + значение супруга не превысили новую общую сумму.
-  watch(
-    () => store.getters.INTERESTPAID,
-    () => {
-      if (isInitialized.value) {
-        applyLimits(previousPayments.value);
-      }
-    },
-    { deep: true }
-  );
-
-  // 4. Следим за изменением данных СУПРУГА, чтобы мгновенно обновить наш лимит
-  if (spouseGetterName) {
-    watch(
-      () => store.getters[spouseGetterName],
-      () => {
-        if (isInitialized.value) {
-          applyLimits(previousPayments.value);
-        }
-      },
-      { deep: true }
-    );
-  }
 
   onBeforeUnmount(() => {
     debouncedUpdate.cancel();
