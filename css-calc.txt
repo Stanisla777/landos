@@ -1,306 +1,429 @@
-/* eslint-disable */
-import { ref, watch, onBeforeUnmount, nextTick } from 'vue';
-import store from "../store";
-import { debounce } from "../../../modules/debounce";
+<template>
+  <div ref="dropdownSearh" class="input-story-container ds-input__field-wrapper feed_back__story-wr-select input-emty select-list__wrapper calculator__select-list-wrapper-with-search js--select-dropdown-searh"
+       @click="clickdropDown"
+  >
 
-export function usePreviousPaymentsSync(actionName, storeGetterName, baseLimitsComputed, spouseGetterName = null) {
-  const previousPayments = ref({
-    receive_this_and_other_objects: '',
-    receive_this_objects: '',
-    receive_other_objects: '',
-    for_mortgage_interest: '',
-    otherDeductions: []
-  });
+    <!--Районная надбавка-->
+    <div class="select__background"></div>
+      <DsInput
+        class="height-56 z-11 styled-as-select"
+        ref="Input"
+        :model-value="dataField"
+        :label="view === 'district' ? item.additionalCoefficient?.districtCoefficient?.placeholder : item.additionalCoefficient?.northernAllowance?.placeholder"
+        :preset="view === 'district' ? 'decimal' : 'amount'"
+        labelPosition="inside"
+        @update:model-value="onModelUpdate"
+        :unit="''"
+        :maxlength="5"
+        :autocomplete="'off'"
 
-  const isInitialized = ref(false);
-  const skipNextWatch = ref(true);
-  const isSanitizing = ref(false);
+      >
+      </DsInput>
+    <div class="ds-input-icon-arrow">
+      <svg width="12" height="8" viewBox="0 0 12 8" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path fill-rule="evenodd" clip-rule="evenodd"
+              d="M11.753 0.868692C11.9987 1.13419 12.0361 1.58803 11.7904 1.85353L6.50907 7.10074C6.22563 7.40708 5.76607 7.40707 5.48263 7.10074L0.210749 1.84152C-0.0349036 1.57603 -0.000290891 1.13927 0.245361 0.873779C0.491014 0.608285 0.974545 0.608131 1.2202 0.873625L6.00253 5.59224L10.7671 0.868661C11.0127 0.603166 11.5074 0.603198 11.753 0.868692Z"
+              fill="#252628">
+        </path>
+      </svg>
+    </div>
 
-  const debouncedUpdate = debounce((newFields) => {
-    if (skipNextWatch.value || !isInitialized.value) return;
+    <div
+      class="ds-multiselect__dropdown z-16 select-list__selection-window calculator-tax-ded modal-special-styles desctop-min-height-unset calculator__select-list bottom-unset calculator__window-with-search"
+      ref="selectList"
+      v-show="screenWidth <=480 || filteredVariants.length > 0"
+    >
+      <div class="select-list__head">
+        <p>{{
+            view === 'district' ? item.additionalCoefficient?.districtCoefficient?.placeholder : item.additionalCoefficient?.northernAllowance?.placeholder
+          }}</p>
+        <div class="select-list__head-close js--select-list-close" @click.stop="closeModalList">
+          <svg width="10" height="10" viewbox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M0.209209 0.209209C0.488155 -0.0697365 0.940416 -0.0697365 1.21936 0.209209L5 3.98985L8.78064 0.209209C9.05958 -0.0697365 9.51184 -0.0697365 9.79079 0.209209C10.0697 0.488155 10.0697 0.940416 9.79079 1.21936L6.01015 5L9.79079 8.78064C10.0697 9.05958 10.0697 9.51184 9.79079 9.79079C9.51184 10.0697 9.05958 10.0697 8.78064 9.79079L5 6.01015L1.21936 9.79079C0.940416 10.0697 0.488155 10.0697 0.209209 9.79079C-0.0697365 9.51184 -0.0697365 9.05958 0.209209 8.78064L3.98985 5L0.209209 1.21936C-0.0697365 0.940416 -0.0697365 0.488155 0.209209 0.209209Z" fill="#252628"></path>
+          </svg>
+        </div>
+      </div>
+      <div @click.stop class="calculator-single-benefit__wrapper-search desctop-none" ref="ContainerForSearch">
 
-    const cleanValue = (val) => {
-      const cleanStr = String(val).replace(/\s/g, '');
-      return cleanStr === '' ? '' : (isNaN(parseFloat(cleanStr)) ? cleanStr : parseFloat(cleanStr));
-    };
+<!--        <DsInput-->
+<!--          class="height-56 js&#45;&#45;mobile-search"-->
+<!--          ref="SearchInput"-->
+<!--          :readonly="disabledInput"-->
+<!--          :disabled="disabledInput"-->
+<!--          :model-value="dataField"-->
+<!--          :label="view === 'district' ? item.additionalCoefficient?.districtCoefficient?.placeholder : item.additionalCoefficient?.northernAllowance?.placeholder"-->
+<!--          :preset="view === 'district' ? 'decimal' : 'amount'"-->
+<!--          labelPosition="inside"-->
+<!--          @update:model-value="onModelUpdate"-->
+<!--          :unit="''"-->
+<!--          :maxlength="5"-->
+<!--          :autocomplete="'off'"-->
+<!--          />-->
+        <DsInput
+          class="height-56 js--mobile-search"
+          ref="SearchInput"
+          :readonly="disabledInput"
+          :disabled="disabledInput"
+          :model-value="dataField"
+          :label="''"
+          :placeholder="'Найти...'"
+          :preset="view === 'district' ? 'decimal' : 'amount'"
+          labelPosition="outside"
+          @update:model-value="onModelUpdate"
+          :unit="''"
+          :maxlength="5"
+          :autocomplete="'off'"
+        >
+          <template #icon>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24px" height="24px" fill="none" aria-label="Поиск"
+                 viewBox="0 0 24 24" style="width: var(--icon-size, 24px); height: var(--icon-size, 24px);">
+              <path fill="currentColor" fill-rule="evenodd"
+                    d="M10.5 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12m-8 6a8 8 0 1 1 13.86 5.446l4.847 4.847a1 1 0 0 1-1.414 1.414l-4.973-4.973A8 8 0 0 1 2.5 10"
+                    clip-rule="evenodd"></path>
+            </svg>
+          </template>
+        </DsInput>
 
-    const cleanedPayments = {
-      receive_this_and_other_objects: cleanValue(newFields.receive_this_and_other_objects),
-      receive_this_objects: cleanValue(newFields.receive_this_objects),
-      receive_other_objects: cleanValue(newFields.receive_other_objects),
-      for_mortgage_interest: cleanValue(newFields.for_mortgage_interest),
-      otherDeductions: (newFields.otherDeductions || []).map(item => ({
-        ...item,
-        value: cleanValue(item.value)
-      }))
-    };
+      </div>
 
-    store.dispatch('ActionShowLoader', true);
-    store.dispatch(actionName, cleanedPayments)
-      .finally(() => store.dispatch('ActionShowLoader', false));
-  }, 500);
+      <div :class="screenWidth<=480 ? 'overflow-hidden' : ''" class="feed_back__story-wr-search js--scroll-wrap" >
+        <div class="feed_back__story-scroll-inner select-list__wr-search js--scroll" ref="wrSearch">
+          <div class="ds-multiselect__option-item"
+               v-for="item2 in filteredVariants"
+               :class="{ 'active': String(item2.label) === String(dataField) }"
+               :key="item2.id"
+               @click="selectItem(item2.label, $event)">
+            <p class="ds-multiselect__checkbox-label">{{ item2.label }}</p>
+          </div>
 
-  const formatInitial = (val) => {
-    if (val === '' || val === null || val === undefined) return '';
-    return Number(val).toLocaleString('ru-RU');
-  };
+        </div>
 
-  const getCleanNumber = (val) => {
-    return parseFloat(String(val || '').replace(/\s/g, '')) || 0;
-  };
+        <div v-if="screenWidth>480" class="feed_back__story-scrollbar js--scrollbar" aria-hidden="true">
+          <div class="feed_back__story-scrollbar-thumb js--scrollbar-thumb"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
 
-  watch(
-    () => store.getters[storeGetterName],
-    (newVal) => {
-      if (!newVal) return;
-      skipNextWatch.value = true;
+<script>
+import { DsInput } from '@ringsites/ui-components/DsInput';
+import ScrollbarThumb from '../../../modules/scrollbarThumb.js';
+import AddClassBody from '../../../modules/redesign-site/disallow-body-scrolling.js'
+import RemoveClassBody from '../../../modules/redesign-site/allow-body-scrolling.js'
+// import necessaryMethods from '../mixin/necessaryMethods';
 
-      previousPayments.value = {
-        receive_this_and_other_objects: formatInitial(newVal.receive_this_and_other_objects),
-        receive_this_objects: formatInitial(newVal.receive_this_objects),
-        receive_other_objects: formatInitial(newVal.receive_other_objects),
-        for_mortgage_interest: formatInitial(newVal.for_mortgage_interest),
-        otherDeductions: (newVal.otherDeductions || []).map(item => ({
-          ...item,
-          value: formatInitial(item.value)
-        }))
-      };
-
-      nextTick(() => {
-        skipNextWatch.value = false;
-        isInitialized.value = true;
-      });
-    },
-    { immediate: true, deep: true }
-  );
-
-  // ⭐ ДОБАВЛЕН ПАРАМЕТР isUserInput (по умолчанию false)
-  const applyLimits = (newFields, isUserInput = false) => {
-    if (!isInitialized.value || isSanitizing.value) return false;
-
-    const apartmentPrice = Number(store.getters.APARTMENTPRICE) || 0;
-    const fundsUsed = Number(store.getters.FUNDSUSED) || 0;
-    const totalInterestAvailable = Number(store.getters.INTERESTPAID) || 0;
-    const isTogether = store.getters.CHECKCALCULATETOGETHER;
-
-    let limits = { ...baseLimitsComputed.value };
-    const maxBasedOnPrice = Math.max(0, apartmentPrice - fundsUsed);
-
-    if (isTogether && spouseGetterName) {
-      const spouseData = store.getters[spouseGetterName] || {};
-      const isMan = actionName.includes('Man'); 
-
-      if (isMan) {
-        limits.receive_this_objects = Math.min(limits.receive_this_objects, maxBasedOnPrice);
-        limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, totalInterestAvailable);
-      } else {
-        const manPropertyUsed = getCleanNumber(spouseData.receive_this_objects);
-        const remainingPropertyForWife = Math.max(0, maxBasedOnPrice - manPropertyUsed);
-        limits.receive_this_objects = Math.min(limits.receive_this_objects, remainingPropertyForWife);
-
-        const manInterestUsed = getCleanNumber(spouseData.for_mortgage_interest);
-        const remainingInterestForWife = Math.max(0, totalInterestAvailable - manInterestUsed);
-        limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, remainingInterestForWife);
-      }
-    } else {
-      limits.receive_this_objects = Math.min(limits.receive_this_objects, maxBasedOnPrice);
-      limits.for_mortgage_interest = Math.min(limits.for_mortgage_interest, totalInterestAvailable);
+export default {
+  name: 'component-district-coefficient',
+  props: {
+    item: { type: Object, required: true },
+    modelValue: { type: [String, Number, Array], default: '' },
+    view: { type: String, default: 'district' } // 'district' или 'northern'
+  },
+  data() {
+    return {
+      screenWidth : window.innerWidth,
+      screenHeight: window.innerHeight,
+      dataField: '',
+      dropDown: false,
+      isUserInteracted: false,
+      isMobile: null,
+      originalWindowHeight: null,
+      resizeTimer: null,
+      disabledInput:true,
+      openedByArrow: false
     }
+  },
+  computed: {
+    filteredVariants() {
+      // 1. Динамически выбираем массив variant в зависимости от view
+      const variants = this.view === 'district'
+        ? (this.item?.additionalCoefficient?.districtCoefficient?.variant || [])
+        : (this.item?.additionalCoefficient?.northernAllowance?.variant || []);
 
-    let needsCorrection = false;
-    const correctedFields = JSON.parse(JSON.stringify(newFields));
+      const searchQuery = String(this.dataField).trim();
 
-    const checkFlat = (key, maxLimit) => {
-      const cleanStr = String(correctedFields[key]).replace(/\s/g, '');
-      if (cleanStr === '') return;
+      // 2. Если пользователь еще не печатал или поле пустое, отдаем полный список
+      if (!this.isUserInteracted || !searchQuery || searchQuery === '.') {
+        return variants;
+      }
 
-      const num = parseFloat(cleanStr);
-      if (isNaN(num)) return;
+      // 3. Фильтрация по началу строки
+      return variants.filter(item2 => {
+        return String(item2.label).startsWith(searchQuery);
+      });
+    }
+  },
+  watch: {
+    filteredVariants: {
+      handler(newVal) {
+        // Если мы на десктопе, список пуст, и селект сейчас открыт
+        if (this.screenWidth > 480 && newVal.length === 0 && this.$el.classList.contains('open')) {
+          this.closeModalList(); // Этот метод корректно уберет классы 'open' и 'show-vue'
+        }
+      }
+    },
+    modelValue: {
+      handler(newVal) {
+        let normalizedVal = '';
+        if (Array.isArray(newVal) && newVal.length > 0) {
+          normalizedVal = String(newVal[0].label || newVal[0].value || '');
+        } else {
+          normalizedVal = String(newVal || '');
+        }
 
-      if (maxLimit <= 0) {
-        if (num > 0) {
-          correctedFields[key] = '0';
-          needsCorrection = true;
+        if (this.dataField !== normalizedVal) {
+          this.dataField = normalizedVal;
+          // сбрасываем флаг флаг, так как значение пришло извне, а не от ввода пользователя
+          this.isUserInteracted = false;
+        }
+      },
+      immediate: true
+    },
+    screenWidth(){
+      if (this.screenWidth<=480 && this.$refs.dropdownSearh.classList.contains('open')) {
+        AddClassBody();
+      }
+    }
+  },
+  methods: {
+    openDropdown(current) {
+      // Закрываем другие открытые селекты на странице
+      const parent = current.closest('.js--calculator-body-block') || document;
+      const openEl = parent.querySelector('.js--select-dropdown-searh.open');
+      if (openEl && openEl !== current) {
+        openEl.classList.remove('open');
+        const openBg = openEl.querySelector('.select__background.show-vue');
+        if (openBg) openBg.classList.remove('show-vue');
+      }
+
+      // Открываем текущий
+      current.classList.add('open');
+      const bg = current.querySelector('.select__background');
+      if (bg) bg.classList.add('show-vue');
+
+      this.$nextTick(() => {
+        this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        if (this.isMobile && this.screenWidth <= 480) {
+          AddClassBody();
+          this.updateModalHeight();
+          window.addEventListener('resize', this.updateModalHeight);
+          if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', this.updateModalHeight);
+          }
+        }
+      });
+
+      setTimeout(() => {
+        this.disabledInput = false;
+      }, 300);
+    },
+    updateScreenWidth() {
+      this.screenWidth = window.innerWidth;
+      this.screenHeight = window.innerHeight;
+    },
+    closeModalList() {
+      this.$el.classList.remove('open');
+      const bg = this.$el.querySelector('.select__background');
+      if (bg) bg.classList.remove('show-vue');
+
+      if (this.resizeTimer) clearTimeout(this.resizeTimer);
+
+      window.removeEventListener('resize', this.updateModalHeight);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', this.updateModalHeight);
+      }
+
+      if (this.$refs.wrSearch) {
+        this.$refs.wrSearch.style.paddingBottom = '';
+      }
+      this.disabledInput = true;
+      this.isUserInteracted = false;
+      this.openedByArrow = false; // ⭐ Сбрасываем флаг при закрытии
+
+      this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      if (this.isMobile && this.screenWidth <= 480) {
+        RemoveClassBody();
+      }
+    },
+    clickdropDown(el) {
+      // 1. Игнорируем клики по крестику очистки или области скролла
+      if (el.target.closest('.ds-input__clear') || el.target.closest('.js--scroll-wrap')) {
+        return;
+      }
+
+      const current = this.$el;
+      const isOpen = current.classList.contains('open');
+
+      // Определяем, куда именно кликнули
+      const isArrowClick = el.target.closest('.ds-input-icon-arrow');
+      const isInputClick = el.target.closest('.ds-input__field') || el.target.tagName === 'INPUT';
+      const isMobileSearchClick = el.target.closest('.js--mobile-search');
+
+      // СЦЕНАРИЙ А: Клик по стрелке
+      if (isArrowClick) {
+        if (!isOpen) {
+          this.openDropdown(current);
+          this.openedByArrow = true; // Запоминаем: открыли стрелкой
+        } else {
+          this.closeModalList();
+          this.openedByArrow = false;
+        }
+        return; // Прерываем, дальше не идём
+      }
+
+      // СЦЕНАРИЙ Б: Клик по основному полю ввода
+      if (isInputClick) {
+        if (!isOpen) {
+          this.openDropdown(current);
+          this.openedByArrow = false; // Запоминаем: открыли инпутом
+        } else {
+          // Селект УЖЕ открыт.
+          // Если он был открыт стрелкой — НЕ закрываем его (даём возможность печатать).
+          // Если он был открыт инпутом — закрываем его (повторный клик работает как toggle).
+          if (!this.openedByArrow) {
+            this.closeModalList();
+            this.openedByArrow = false;
+          }
+        }
+        return; // Прерываем, дальше не идём
+      }
+
+      // СЦЕНАРИЙ В: Клик по мобильному поиску (если он есть в DOM)
+      if (isMobileSearchClick) {
+        if (!isOpen) {
+          this.openDropdown(current);
+          this.openedByArrow = false;
         }
         return;
       }
 
-      if (num > maxLimit) {
-        correctedFields[key] = Number(maxLimit).toLocaleString('ru-RU');
-        needsCorrection = true;
+      // СЦЕНАРИЙ Г: Клик в любое другое место внутри компонента (например, пустое место)
+      if (isOpen) {
+        this.closeModalList();
+        this.openedByArrow = false;
       }
-    };
+    },
+    updateModalHeight() {
+      if (this.resizeTimer) clearTimeout(this.resizeTimer);
 
-    checkFlat('receive_this_and_other_objects', limits.receive_this_and_other_objects);
-    checkFlat('receive_this_objects', limits.receive_this_objects);
-    checkFlat('receive_other_objects', limits.receive_other_objects);
-    checkFlat('for_mortgage_interest', limits.for_mortgage_interest);
+      this.resizeTimer = setTimeout(() => {
+        const listContainer = this.$refs.wrSearch;
+        if (!listContainer) return;
 
-    if (Array.isArray(correctedFields.otherDeductions)) {
-      correctedFields.otherDeductions.forEach((item, index) => {
-        const cleanStr = String(item.value).replace(/\s/g, '');
-        const num = parseFloat(cleanStr);
-        if (!isNaN(num) && num > 900000) {
-          correctedFields.otherDeductions[index].value = Number(900000).toLocaleString('ru-RU');
-          needsCorrection = true;
-        }
-      });
-    }
+        const visualHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        const windowHeight = window.innerHeight;
+        const keyboardHeight = windowHeight - visualHeight;
 
-    if (needsCorrection) {
-      isSanitizing.value = true;
-      skipNextWatch.value = true;
-
-      let correctedKey = null;
-      let correctedVal = null;
-
-      const flatKeys = ['receive_this_and_other_objects', 'receive_this_objects', 'receive_other_objects', 'for_mortgage_interest'];
-      for (const key of flatKeys) {
-        if (String(correctedFields[key]) !== String(newFields[key])) {
-          correctedKey = key;
-          correctedVal = correctedFields[key];
-          break;
-        }
-      }
-
-      if (!correctedKey && Array.isArray(newFields.otherDeductions)) {
-        for (let i = 0; i < newFields.otherDeductions.length; i++) {
-          if (String(correctedFields.otherDeductions[i].value) !== String(newFields.otherDeductions[i].value)) {
-            correctedKey = `otherDeductions_${i}`;
-            correctedVal = correctedFields.otherDeductions[i].value;
-            break;
-          }
-        }
-      }
-
-      if (correctedKey && correctedVal !== null) {
-        // 1. Обновляем реактивное значение (Vue сам обновит DOM)
-        if (correctedKey.startsWith('otherDeductions_')) {
-          const idx = parseInt(correctedKey.split('_')[1]);
-          previousPayments.value.otherDeductions[idx].value = correctedVal;
+        // МЕНЯЕМ ТОЛЬКО PADDING. Высота самого окна зафиксирована в CSS через 100dvh.
+        // Это гарантирует отсутствие дёрганий.
+        if (this.isMobile && keyboardHeight > 50) {
+          listContainer.style.paddingBottom = `${keyboardHeight + 20}px`;
         } else {
-          previousPayments.value[correctedKey] = correctedVal;
+          listContainer.style.paddingBottom = '20px';
         }
+      }, 150);
+    },
+    onModelUpdate(value) {
+      this.isUserInteracted = true;
 
-        nextTick(() => {
-          if (correctedVal === '') {
-            isSanitizing.value = false;
-            skipNextWatch.value = false;
-            return;
+      // Крестик или внешняя очистка
+      if (value === '' || value === null || value === undefined) {
+        this.dataField = '';
+        this.$emit('update:modelValue', '');
+        return;
+      }
+
+      let val = String(value).replace(/[^\d.,]/g, '').replace(',', '.');
+      const parts = val.split('.');
+
+      // Ограничение до 2 знаков после точки
+      if (parts.length === 2 && parts[1].length > 2) {
+        val = parts[0] + '.' + parts[1].substring(0, 2);
+      }
+
+      const num = parseFloat(val);
+      let correctedVal = val;
+      let needsCorrection = false;
+
+      if (!isNaN(num)) {
+        if (this.view === 'district') {
+          if (num < 1) { correctedVal = '1'; needsCorrection = true; }
+          else if (num >= 3) { correctedVal = '3'; needsCorrection = true; }
+        } else {
+          if (num < 0.1) { correctedVal = '0.1'; needsCorrection = true; }
+          else if (num >= 100) { correctedVal = '100'; needsCorrection = true; }
+        }
+      }
+
+      // Обновляем реактивные данные
+      this.dataField = correctedVal;
+      this.$emit('update:modelValue', this.dataField);
+
+      //  (срабатывает только если значение было изменено)
+      if (needsCorrection) {
+        this.$nextTick(() => {
+          // Ищем активный инпут (пользователь может печатать как в основном, так и в мобильном поиске)
+          const activeEl = document.activeElement;
+          let targetInput = null;
+
+          if (activeEl && activeEl.tagName === 'INPUT') {
+            targetInput = activeEl;
+          } else if (this.$refs.Input?.$el) {
+            targetInput = this.$refs.Input.$el.querySelector('input');
+          } else if (this.$refs.SearchInput?.$el) {
+            targetInput = this.$refs.SearchInput.$el.querySelector('input');
           }
 
-          //  
-          // Принудительно перехватываем фокус и курсор ТОЛЬКО если это вызвано вводом пользователя.
-          // Если лимит изменился, мы позволяем Vue обновить v-model плавно, без резких скачков.
-          if (isUserInput) {
-            let target = document.activeElement;
-            if (target && target.tagName !== 'INPUT') {
-              target = target.querySelector('input') || (target.parentElement && target.parentElement.querySelector('input'));
-            }
+          if (targetInput && typeof targetInput.setSelectionRange === 'function') {
+            // Принудительно синхронизируем значение в DOM
+            targetInput.value = correctedVal;
+            targetInput.focus();
 
-            if (target && typeof target.setSelectionRange === 'function') {
-              target.value = String(correctedVal);
-              target.focus();
-              requestAnimationFrame(() => {
-                target.setSelectionRange(String(correctedVal).length, String(correctedVal).length);
-              });
-            }
+            // requestAnimationFrame гарантирует, что курсор встанет в конец
+            // ПОСЛЕ того, как DsInput применит свою внутреннюю маску, исключая "прыжки"
+            requestAnimationFrame(() => {
+              targetInput.setSelectionRange(correctedVal.length, correctedVal.length);
+            });
           }
-
-          isSanitizing.value = false;
-          skipNextWatch.value = false;
-        });
-
-        return true;
-      }
-    }
-
-    return false;
-  };
-
-  // 1. Следим за вводом пользователя -> передаем true
-  watch(
-    () => previousPayments.value,
-    (newFields) => {
-      if (skipNextWatch.value || !isInitialized.value || isSanitizing.value) return;
-      const wasCorrected = applyLimits(newFields, true); // <-- TRUE: пользователь печатает
-      if (!wasCorrected) {
-        debouncedUpdate(newFields);
-      }
-    },
-    { deep: true }
-  );
-
-  // 2. Следим за изменением лимитов -> передаем false
-  watch(
-    () => [baseLimitsComputed.value, store.getters.CHECKCALCULATETOGETHER, spouseGetterName ? store.getters[spouseGetterName] : null],
-    () => {
-      if (isInitialized.value) {
-        applyLimits(previousPayments.value, false); // <-- FALSE: лимит изменился, не перехватываем DOM
-      }
-    },
-    { deep: true }
-  );
-
-  onBeforeUnmount(() => {
-    debouncedUpdate.cancel();
-  });
-
-  return { previousPayments };
-}
-
-------------
-
-/* eslint-disable */
-import { watch, nextTick, unref } from 'vue';
-
-export function useMaxValue(modelRef, maxValueRef, inputRef = null) {
-  let isUserTyping = false;
-
-  const applyLimit = async (triggeredByUser) => {
-    const currentVal = modelRef.value;
-    if (!currentVal && currentVal !== '0') return;
-
-    const maxVal = unref(maxValueRef);
-    if (maxVal === null || maxVal === undefined) return;
-
-    const cleanStr = String(currentVal).replace(/\s/g, '');
-    const num = parseFloat(cleanStr);
-
-    if (isNaN(num) || num <= maxVal) {
-      return;
-    }
-
-    const maxFormatted = Number(maxVal).toLocaleString('ru-RU');
-    if (currentVal === maxFormatted) return;
-
-    // Обновляем реактивное значение
-    modelRef.value = maxFormatted;
-    await nextTick();
-
-    // ⭐ Перехватываем DOM только если это произошло во время ввода пользователя
-    if (triggeredByUser) {
-      const activeInput = document.activeElement;
-      if (activeInput && activeInput.tagName === 'INPUT' && typeof activeInput.setSelectionRange === 'function') {
-        activeInput.value = maxFormatted;
-        activeInput.focus();
-        requestAnimationFrame(() => {
-          activeInput.setSelectionRange(maxFormatted.length, maxFormatted.length);
         });
       }
-    }
-  };
+    },
+    selectItem(label, e) {
+      const parent = e.currentTarget.closest('.js--select-dropdown-searh');
+      this.dataField = String(label);
 
-  // Следим за вводом пользователя
-  watch(modelRef, () => {
-    applyLimit(true); // <-- TRUE: сработало при изменении modelRef (ввод)
-  });
+      //  выбор сделан, режим фильтрации выключен до нового ввода
+      this.isUserInteracted = false;
 
-  // Следим за изменением самого лимита
-  watch(
-    () => unref(maxValueRef),
-    () => {
-      applyLimit(false); // <-- FALSE: лимит изменился, даем Vue обновить DOM плавно
-    }
-  );
-}
+      const element = e.currentTarget;
+      if (parent) {
+        parent.classList.remove('open');
+        if (parent.querySelector('.select__background')) {
+          parent.querySelector('.select__background').classList.remove('show-vue')
+        }
+      }
+
+      if (this.isMobile && this.screenWidth <= 480) {
+        RemoveClassBody();
+      }
+
+      this.$emit('update:modelValue', this.dataField);
+    },
+  },
+  mounted() {
+    ScrollbarThumb();
+    window.addEventListener('resize', this.updateScreenWidth);
+    this.$nextTick(() => {
+      this.isMobile = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    });
+  },
+  components: {
+    DsInput,
+  }
+};
+</script>
+
+<style scoped>
+
+</style>
