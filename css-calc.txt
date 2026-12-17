@@ -1,23 +1,83 @@
-sameColumn: {
-      // Разрешаем и String, и Boolean, чтобы избежать варнингов от Vue
-      type: [String, Boolean],
-      default: false
-    }
+<div data-vue-app="table-component"
+                 data-table-data='{
+                    "headers" : [
+                        {
+                            "label" : "Заголовок 1"
+                        },
+                        {
+                            "label" : "Заголовк 2"
+                        },
+                        {
+                            "label" : "Заголовк 3"
+                        }
 
-isSameColumn() {
-      // 1. Если бэк вдруг передал настоящий boolean, просто возвращаем его
-      if (typeof this.sameColumn === 'boolean') {
-        return this.sameColumn;
+                    ],
+                    "rows" : [
+                        ["<p>Сбер</p>","60 000 P","17.02.2025"],
+                        ["Альфа","30 000","17.02.2026"]
+                    ]
+                 }'
+                 data-same-column='true'
+                 data-align-all-column='left'
+                 data-normalize-column='true'
+                 data-header-always='true'
+                 data-sticky-head='true'
+            >
+            </div>
+
+props:{
+    instanceId: {
+      type: String,
+      required: true
+    },
+    tableData: {
+      type: [Object, String],
+      default: () => ({}),
+      validator: (value) => {
+        // разрешаем пустую строку, null или undefined
+        // (атрибут может отсутствовать или быть пустым)
+        if (value === '' || value === null || value === undefined) {
+          return true;
+        }
+
+        // 2. Если это уже объект — ок
+        if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+          return true;
+        }
+
+        // 3. Если это строка — пробуем распарсить
+        if (typeof value === 'string') {
+          try {
+            const parsed = JSON.parse(value);
+            return typeof parsed === 'object' && parsed !== null;
+          } catch (e) {
+            // Если строка не является валидным JSON, считаем это ошибкой
+            return false;
+          }
+        }
+
+        return false;
       }
+    },
+computed:{
+IsTableData(data) {
+      if (!this.tableData) return {};
+      // Если уже объект — используем как есть
+      if (typeof this.tableData === 'object' && !Array.isArray(this.tableData)) {
+        return this.tableData;
+      }
+      // Если строка — парсим
+      if (typeof this.tableData === 'string') {
+        try {
+          return  JSON.parse(this.tableData);
+        } catch (e) {
+          console.warn('Ошибка парсинга answers:', e);
+          return {};
+        }
+      }
+    },
 
-      // 2. Если это строка, приводим к нижнему регистру и убираем пробелы для надежности
-      const str = String(this.sameColumn).toLowerCase().trim();
 
-      // 3. Определяем, что считается "true":
-      // - 'true' (обычная строка)
-      // - '1' (часто используется как аналог true)
-      // - '' (пустая строка). В HTML наличие атрибута без значения <div data-same-column> 
-      //    означает, что он включен (true).
-      return str === 'true' || str === '1' || str === '';
-    }
+
+
   },
