@@ -1,34 +1,52 @@
-    &.number {
+&.number {
       .ds-table__table {
-        // 1. Убираем принудительное растягивание ВСЕЙ таблицы
-        min-width: 100% !important; // Перебиваем глобальный min-width: max-content
+        min-width: 100% !important;
 
-        // 2. ПОЛНЫЙ СБРОС для ВСЕХ ячеек (и первой, и остальных)
-        // Это убивает глобальное правило width: max-content и min-width: var(...)
         :is(th, td) {
           width: auto !important;
-          min-width: 0 !important; // КРИТИЧЕСКИ ВАЖНО: разрешает колонкам сжиматься
+          min-width: 0 !important;
           max-width: none !important;
         }
 
-        // 3. Первая колонка (номер)
         :is(th, td):first-child {
           width: 1% !important;
+          min-width: max-content !important; // ← ДОБАВИТЬ ЭТО
           white-space: nowrap;
           padding: 12px 8px !important;
         }
 
-        // 4. Остальные колонки: заставляем их вести себя адекватно
         :is(th, td):not(:first-child) {
           word-break: break-word;
-          overflow-wrap: anywhere; // Гарантирует перенос даже самых длинных слов/ссылок
+          overflow-wrap: anywhere;
         }
 
-        // 5. Убираем лишние gap внутри первой колонки
         :is(th, td):first-child .ds-table__th-body,
         :is(th, td):first-child .ds-table__table-th,
         :is(th, td):first-child .ds-table__table-th-body {
           gap: 4px !important;
+        }
+      }
+    }
+
+    // КОМБИНАЦИЯ: number + same-column
+    // Первая колонка по содержимому, остальные — равной ширины
+    &.number.same-column {
+      .ds-table__table {
+        table-layout: auto !important; // Возвращаем auto, чтобы трюк с 1% + max-content работал
+        
+        --ds-table-col-min: 188px;
+
+        :is(th, td):first-child {
+          width: 1% !important;
+          min-width: max-content !important; // Ровно по содержимому
+          white-space: nowrap;
+          padding: 12px 8px !important;
+        }
+
+        // Остальные колонки — равной ширины (как в same-column)
+        :is(th, td):not(:first-child) {
+          width: var(--ds-table-col-min) !important;
+          max-width: none !important;
         }
       }
     }
