@@ -1,28 +1,34 @@
-    // Первая колонка строго по контенту (например, для номеров строк)
     &.number {
       .ds-table__table {
-        // 1. Сжимаем первую колонку
+        // 1. Убираем принудительное растягивание ВСЕЙ таблицы
+        min-width: 100% !important; // Перебиваем глобальный min-width: max-content
+
+        // 2. ПОЛНЫЙ СБРОС для ВСЕХ ячеек (и первой, и остальных)
+        // Это убивает глобальное правило width: max-content и min-width: var(...)
+        :is(th, td) {
+          width: auto !important;
+          min-width: 0 !important; // КРИТИЧЕСКИ ВАЖНО: разрешает колонкам сжиматься
+          max-width: none !important;
+        }
+
+        // 3. Первая колонка (номер)
         :is(th, td):first-child {
-          width: 1% !important;       // Трюк: минимально возможная ширина
-          min-width: 0 !important;    // Перебиваем глобальный var(--ds-table-col-min)
-          max-width: none !important; // Перебиваем глобальный var(--ds-table-col-max)
-          white-space: nowrap;        // Текст не переносится, ширина считается по самой длинной цифре
-          padding: 12px 8px !important; // Чуть уже боковые отступы (было 16px)
+          width: 1% !important;
+          white-space: nowrap;
+          padding: 12px 8px !important;
         }
 
-        // 2. ВАЖНО: Отменяем width: max-content для ВСЕХ остальных колонок
-        // Именно это правило заставляло вторую колонку раздуваться до 2500px
+        // 4. Остальные колонки: заставляем их вести себя адекватно
         :is(th, td):not(:first-child) {
-          width: auto !important;     // Разрешаем браузеру адекватно делить пространство
-          max-width: 600px !important; // Ставим адекватный потолок, чтобы текст не распирал таблицу
-          word-break: break-word;     // Если слово очень длинное, оно перенесется, а не растянет колонку
+          word-break: break-word;
+          overflow-wrap: anywhere; // Гарантирует перенос даже самых длинных слов/ссылок
         }
 
-        // 3. Убираем лишние gap внутри первой колонки (там обычно только цифра)
+        // 5. Убираем лишние gap внутри первой колонки
         :is(th, td):first-child .ds-table__th-body,
         :is(th, td):first-child .ds-table__table-th,
         :is(th, td):first-child .ds-table__table-th-body {
-          gap: 4px !important; // Было 10-12px, которые давали лишний "воздух"
+          gap: 4px !important;
         }
       }
     }
