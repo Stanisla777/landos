@@ -1,54 +1,162 @@
-    // Режим 1: Первая колонка узкая (под цифру), остальные по содержимому
-    &.number {
-      .ds-table__table {
-        display: inline-table !important;
-        max-width: 100%;
-        table-layout: auto !important; // Явно указываем auto
+document.addEventListener("DOMContentLoaded", function() {
+  // --- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ДЛЯ БЕЗОПАСНОЙ РАБОТЫ С LOCALSTORAGE ---
+  
+  /**
+   * Безопасно получает и валидирует массив лайков из localStorage.
+   * Гарантирует, что вернется только массив объектов с целочисленными id и type.
+   * Любой "мусор" (HTML, невалидный JSON) отбрасывается.
+   */
+  function getSafeLikes() {
+    try {
+      const raw = localStorage.getItem('likes');
+      if (!raw) return [];
+      
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return []; // Если это не массив, сбрасываем
+      
+      // Строгая фильтрация и приведение типов к целым числам (int)
+      return parsed
+        .filter(item => item && item.id !== undefined && item.type !== undefined)
+        .map(item => ({
+          id: parseInt(item.id, 10),
+          type: parseInt(item.type, 10)
+        }))
+        .filter(item => !isNaN(item.id) && !isNaN(item.type)); // Оставляем только валидные числа
+    } catch (e) {
+      console.warn('Ошибка парсинга likes из localStorage, данные очищены:', e);
+      localStorage.removeItem('likes');
+      return [];
+    }
+  }
 
-        // Первая колонка: ЖЁСТКО фиксированная ширина под цифру
-        :is(th, td):first-child {
-          width: 60px !important;      // Фиксированная ширина (хватит для "1", "10", "100")
-          min-width: 60px !important;  // Запрещаем сжиматься меньше
-          max-width: 60px !important;  // Запрещаем растягиваться больше
-          white-space: nowrap;
-          padding: 12px 8px !important;
-          text-align: center;          // Цифры обычно по центру
+  /**
+   * Безопасно сохраняет массив лайков в localStorage
+   */
+  function setSafeLikes(likesArray) {
+    localStorage.setItem('likes', JSON.stringify(likesArray));
+  }
+
+  // --- ИНИЦИАЛИЗАЦИЯ ---
+  
+  let likesElements = $('a.soc-list__icon.soc-list__icon_like');
+  let save_likes = getSafeLikes(); // Получаем только чистые, валидные данные
+
+  // Проверяем, есть ли уже лайк для текущего элемента в чистом массиве
+  for (let i = 0; i < likesElements.length; i++) {
+    const elId = parseInt($(likesElements[i]).attr('data-el-id'), 10);
+    // Ищем совпадение по id и type (предполагаем, что type 1 - это лайк)
+    const hasLiked = save_likes.some(like => like.id === elId && like.type === 1);
+    
+    if (hasLiked) {
+      $(likesElements[i]).addClass('active');
+    }
+  }
+
+  // --- ОБРАБОТЧИКИ СОБЫТИЙ ---
+
+  $('.page-wrap.js-p-wrap').on('click', '.soc-list__icon_like', function (e) {
+    e.preventDefault(); // Предотвращаем стандартное поведение ссылки
+    let $el = $(e.target).closest('.soc-list__icon_like');
+    let id_el = $el.attr('data-el-id');
+    
+    // Если элемент уже активен, ничего не делаем (или можно сделать removeLike, если предусмотрено)
+    if (!$el.hasClass('active')) {
+      ajax($el[0], id_el);
+    }
+  });
+
+  if ($('.page-wrap.js-p-wrap .ya-share2.soc-list__icon.soc-list__icon_share').length) {
+    $('.page-wrap.js-p-wrap').on('click', '.ya-share2.soc-list__icon.soc-list__icon_share', function(e) {
+      let id_el = $(e.target).closest('.soc-list__icon_share').attr('data-id');
+      share(id_el);
+    });
+  }
+
+  // --- ФУНКЦИИ ЗАПРОСОВ ---
+
+  function share(id) {
+    BX.ajax({
+      url: 'big/ajax.php',
+      data: {
+        element_id: id,
+        share: 'Y'
+      },
+      method: 'POST',
+      dataType: 'html',
+      timeout: 30,
+      async: true,
+      processData: true,
+      scriptsRunFirst: true,
+      emulateOnload: true,
+      start: true,
+      cache: false,
+      onsuccess: function(data) {
+        let $counter = $('.ya-share2.soc-list__icon[data-id="'+id+'"]').next();
+        let count = Number($counter.html()) + 1;
+        $counter.html(count);
+      },
+      onfailure: function() {
+        console.error('Ошибка при отправке share');
+      }
+    });
+  }
+
+  function ajax(e, id) {
+    // 1. Получаем строго валидированный массив перед отправкой
+    // TODO frontend: валидация данных из localStorage перед отправкой выполнена. 
+    // Массив содержит только объекты {id: int, type: int}, HTML-мусор исключен.
+    let cleanLikes = getSafeLikes();
+
+    BX.ajax({
+      url: 'big/ajax.php',
+      data: {
+        element_id: id,
+        likes: cleanLikes // Отправляем чистый массив объектов. Bitrix корректно распарсит его в $_POST['likes']
+      },
+      method: 'POST',
+      dataType: 'html', // Или 'json', если бэкенд возвращает JSON
+      timeout: 30,
+      async: true,
+      processData: true,
+      scriptsRunFirst: true,
+      emulateOnload: true,
+      start: true,
+      cache: false,
+      onsuccess: function(responseData) {
+        // 2. Формируем новый объект лайка строго с целыми числами.
+        // Мы используем известный нам id элемента, а НЕ ответ сервера (responseData), 
+        // чтобы избежать попадания HTML-кода капчи в ключи объекта.
+        // type: 1 - предполагаемый тип для лайка (исходя из вашего примера [{"id":"281793","type":"1"}])
+        const newLike = {
+          id: parseInt(id, 10),
+          type: 1 
+        };
+
+        // 3. Добавляем в массив только если такого лайка еще нет (защита от дублей)
+        const exists = cleanLikes.some(like => like.id === newLike.id && like.type === newLike.type);
+        if (!exists) {
+          cleanLikes.push(newLike);
+          setSafeLikes(cleanLikes); // Сохраняем только чистую структуру
         }
 
-        // Остальные колонки: по содержимому
-        :is(th, td):not(:first-child) {
-          width: auto !important;
-        }
+        // 4. Обновляем UI
+        $(e).addClass('active');
+        let $counter = $(e).next('.soc-list__counter');
+        let count = Number($counter.text()) + 1;
+        $counter.text(count);
+      },
+      onfailure: function() {
+        console.error('Ошибка при отправке лайка');
+      }
+    });
+  }
 
-        // Убираем лишние gap внутри первой колонки
-        :is(th, td):first-child .ds-table__th-body,
-        :is(th, td):first-child .ds-table__table-th,
-        :is(th, td):first-child .ds-table__table-th-body {
-          gap: 4px !important;
-        }
+  function isEmptyObject(obj) {
+    for (var i in obj) {
+      if (obj.hasOwnProperty(i)) {
+        return false;
       }
     }
-
-    // Режим 2: Первая колонка узкая, остальные строго равной ширины
-    &.number.same-column {
-      .ds-table__table {
-        display: inline-table !important;
-        table-layout: fixed !important;
-        max-width: 100%;
-
-        // Первая колонка: та же фиксированная ширина
-        :is(th, td):first-child {
-          width: 60px !important;
-          min-width: 60px !important;
-          max-width: 60px !important;
-          white-space: nowrap;
-          padding: 12px 8px !important;
-          text-align: center;
-        }
-
-        // Остальные колонки: строго 188px
-        :is(th, td):not(:first-child) {
-          width: 188px !important;
-        }
-      }
-    }
+    return true;
+  }
+});
