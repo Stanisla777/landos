@@ -1,25 +1,53 @@
-    // Первая колонка всегда шириной строго по контенту (например, для номеров строк)
+    // Режим 1: Только первая колонка узкая, остальные по контенту (не растягиваются)
     &.number {
       .ds-table__table {
-        // НЕ перебиваем глобальный min-width: max-content!
-        // Таблица по-прежнему не сжимается меньше контента
+        width: auto !important;        // ← КЛЮЧЕВОЕ ИСПРАВЛЕНИЕ: отменяем глобальное width: 100%
+        min-width: max-content;        // Но не даем таблице сжиматься меньше реального контента
 
-        // Сжимаем ТОЛЬКО первую колонку
+        // Первая колонка: узкая, под цифру
         :is(th, td):first-child {
           width: 1% !important;
-          min-width: 0 !important; // Только для первой колонки!
+          min-width: 0 !important;
           white-space: nowrap;
           padding: 12px 8px !important;
         }
 
-        // Остальные колонки НЕ ТРОГАЕМ — они работают по глобальным правилам
-        // width: max-content, min-width: var(...), max-width: var(...)
+        // Остальные колонки: по контенту, но с разумным пределом
+        :is(th, td):not(:first-child) {
+          width: auto !important;
+          min-width: 0 !important;     // Снимаем глобальные минимумы, если они тянут ширину
+          max-width: 600px !important; // Страховка: не даем колонке стать шире 600px даже при длинных словах
+          word-break: break-word;
+        }
 
         // Убираем лишние gap внутри первой колонки
         :is(th, td):first-child .ds-table__th-body,
         :is(th, td):first-child .ds-table__table-th,
         :is(th, td):first-child .ds-table__table-th-body {
           gap: 4px !important;
+        }
+      }
+    }
+
+    // Режим 2: Первая колонка узкая, остальные строго равной ширины (и не растягиваются)
+    &.number.same-column {
+      .ds-table__table {
+        table-layout: fixed !important;
+        width: auto !important;        // ← КЛЮЧЕВОЕ ИСПРАВЛЕНИЕ: отменяем растягивание на 100%
+        min-width: max-content;
+
+        // Первая колонка: ровно по содержимому
+        :is(th, td):first-child {
+          width: 1% !important;
+          min-width: max-content !important;
+          white-space: nowrap;
+          padding: 12px 8px !important;
+        }
+
+        // Остальные колонки: жестко фиксированная ширина
+        :is(th, td):not(:first-child) {
+          width: 188px !important;     // Ровно 188px, как задумано в same-column
+          max-width: 188px !important; // Запрещаем растягиваться под давлением width: 100%
         }
       }
     }
