@@ -1,186 +1,59 @@
-document.addEventListener("DOMContentLoaded", function() {
-  
-  // --- ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ДЛЯ БЕЗОПАСНОЙ РАБОТЫ С LOCALSTORAGE ---
-  
-  /**
-   * Безопасно читает массив из localStorage.
-   * Фильтрует HTML-мусор (от WAF) и приводит id/type к целым числам.
-   * Универсален для ключей 'likes' и 'views'.
-   */
-  function getSafeArray(storageKey) {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (!raw) return [];
-      
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) {
-        localStorage.removeItem(storageKey);
-        return [];
-      }
-      
-      // Фильтруем мусор и приводим к целым числам
-      return parsed.filter(item => {
-        const idNum = parseInt(item.id, 10);
-        const typeNum = parseInt(item.type, 10);
-        // Оставляем только записи, где id и type являются корректными числами > 0
-        return !isNaN(idNum) && !isNaN(typeNum) && idNum > 0;
-      }).map(item => ({
-        id: parseInt(item.id, 10),
-        type: parseInt(item.type, 10)
-      }));
-    } catch (e) {
-      // Если JSON.parse упал из-за HTML-кода капчи, очищаем хранилище
-      localStorage.removeItem(storageKey);
-      return [];
-    }
-  }
-
-  /**
-   * Безопасно записывает массив в localStorage
-   */
-  function setSafeArray(storageKey, arr) {
-    localStorage.setItem(storageKey, JSON.stringify(arr));
-  }
-
-  // --- ОБРАБОТКА ЛАЙКОВ ---
-  
-  const likes = $('a.soc-list__icon.soc-list__icon_like');
-  const defaultType = '1';
-  
-  // Безопасное получение данных
-  let save_likes = getSafeArray('likes');
-
-  if (save_likes.length) {
-    for (let i = 0; i < likes.length; i++) {
-      const elementType = $(likes[i]).attr('data-el-type') || defaultType;
-      if (save_likes.some(e => e.id === $(likes[i]).attr('data-el-id') && e.type === elementType)) {
+let likes = $('a.soc-list__icon.soc-list__icon_like');
+  let save_likes = JSON.parse(localStorage.getItem('likes'));
+  for (let i = 0; i < likes.length; i++) {
+    if(save_likes != null) {
+      if(save_likes[$(likes[i]).attr('data-el-id')] == 'Y') {
         $(likes[i]).addClass('active');
       }
     }
   }
 
-  $('.page-wrap').on('click', '.soc-list__icon_like', function (e) {
-    if (!$(e.target).closest('.soc-list__icon_like').hasClass('active')) {
-      ajax($(e.target).closest('.soc-list__icon_like')[0]);
-    }
-  });
-
-  $('.page-wrap').on('click', '.ya-share2.soc-list__icon', function (e) {
-    let elem = $(e.target).closest('.soc-list__icon_share');
-    share(elem.attr('data-id'), elem.attr('data-el-type'));
-  });
-
-  // --- ОБРАБОТКА ПРОСМОТРОВ ---
-  
-  const viewElem = document.getElementById('section_id');
-  if (viewElem) {
-    const id = viewElem.value;
-    const elementType = viewElem.getAttribute('data-el-type') || defaultType;
-    const viewItem = { id: parseInt(id, 10), type: parseInt(elementType, 10) };
-
-    // Безопасное получение данных для views
-    let currentValue = getSafeArray('views');
-
-    if (!currentValue.some(e => e.id === viewItem.id && e.type === viewItem.type)) {
-      currentValue.push(viewItem);
-      const dataType = viewElem.getAttribute('data-type') || null;
-      ajaxViews(id, elementType, dataType);
-    }
-    
-    // Безопасная запись (решает TODO frontend)
-    setSafeArray('views', currentValue); 
-  }
-
-  // --- ФУНКЦИИ ЗАПРОСОВ ---
-
-  function share(id, type = defaultType) {
-    function intval(val) {
-      val = (val) ? val : 0;
-      val = parseInt(val, 10);
-      return isNaN(val) ? 0 : val;
-    }
-    BX.ajax({
-      url: 'mini/ajax.php',
-      data: {
-        element_id : intval(id),
-        type : intval(type),
-        share : 'Y'
-      },
-      method: 'POST',
-      dataType: 'html',
-      timeout: 30, async: true, processData: true,
-      scriptsRunFirst: true, emulateOnload: true, start: true, cache: false,
-      onsuccess: function(data){
-        let count = Number($('.ya-share2.soc-list__icon[data-id="'+id+'"]').next().html()) + 1;
-        $('.ya-share2.soc-list__icon[data-id="'+id+'"]').next().html(count);
-      },
-      onfailure: function(){}
-    });
-  }
-
-  function ajaxViews(id, elementType, dataType = null) {
-    BX.ajax({
-      url: 'views.php',
-      data: { id : id, element_type: elementType, data_type: dataType },
-      method: 'POST',
-      dataType: 'html',
-      timeout: 30, async: true, processData: true,
-      scriptsRunFirst: true, emulateOnload: true, start: true, cache: false,
-      onsuccess: function(data){},
-      onfailure: function(){}
-    });
-  }
-
   function ajax(e) {
-    const id = e.getAttribute('data-el-id');
-    const type = e.getAttribute('data-el-type') || defaultType;
-    
-    // Получаем чистый массив для отправки на бэкенд
-    const cleanLikes = getSafeArray('likes');
+    var id = e.getAttribute('data-el-id');
+    var type = e.getAttribute('data-el-type') || '';
 
+    //чистый массив, без лишнего html от сторонних сервисов
+    let cleanLikes = getSafeLikes();
     BX.ajax({
-      url: '/mini/ajax.php',
+      url: 'ajax.php',
       data: {
         element_id : id,
-        type : type,
-        // TODO frontend: валидация выполнена. Отправляем чистый массив, HTML-мусор исключен.
-        likes : cleanLikes, 
+        likes : JSON.stringify(cleanLikes), // TODO frontend: сделать валидацию данных из localStorage перед отправкой, чтобы не улетел мусор и не было лишних срабатываний журнала безопасности
       },
       method: 'POST',
       dataType: 'html',
-      timeout: 30, async: true, processData: true,
-      scriptsRunFirst: true, emulateOnload: true, start: true, cache: false,
+      timeout: 30,
+      async: true,
+      processData: true,
+      scriptsRunFirst: true,
+      emulateOnload: true,
+      start: true,
+      cache: false,
       onsuccess: function(data){
-        // ИСПРАВЛЕНИЕ ГЛАВНОЙ ОШИБКИ:
-        // Раньше было: const like = {id: data, type: type};
-        // 'data' - это ответ сервера (возможно, HTML от WAF). 
-        // Мы используем реальный 'id' из атрибута элемента, а не ответ сервера.
-        
-        const currentId = parseInt(id, 10);
-        const currentType = parseInt(type, 10);
+        let currentId = parseInt(id, 10);
+        let currentType = parseInt(type, 10);
+        // Проверяется, нет ли уже такой записи в localStorage
+        let exists = cleanLikes.some(item => item.id === currentId && item.type === currentType);
 
-        // Получаем актуальное состояние
-        let currentValue = getSafeArray('likes');
-
-        if (!currentValue.some(e => e.id === currentId && e.type === currentType)) {
-          currentValue.push({ id: currentId, type: currentType });
-          setSafeArray('likes', currentValue); // Безопасная запись
-          
-          const count = Number(e.nextSibling.innerHTML) + 1;
-          $(e).next('.soc-list__counter').text(count);
-          $(e).addClass('active');
+        //если нет добавляю
+        if (!exists) {
+          cleanLikes.push({ id: currentId, type: currentType });
+          setSafeLikes(cleanLikes);
         }
+        let count = Number(e.nextSibling.innerHTML)+1;
+        $(e).next('.soc-list__counter').text(count);
+        $(e).addClass('active');
       },
-      onfailure: function(){}
-    });
-  }
 
-  function isEmptyObject(obj) {
-    for (var i in obj) {
-      if (obj.hasOwnProperty(i)) {
-        return false;
+      ----------------------
+
+      const save_likes = getSafeArray('likes');
+
+  if (save_likes.length) {
+    for (let i = 0; i < likes.length; i++) {
+      const elementType = $(likes[i]).attr('data-el-type') || defaultType;
+      if (save_likes.some((e) => e.id === $(likes[i]).attr('data-el-id') && e.type === elementType)) {
+        $(likes[i]).addClass('active');
       }
     }
-    return true;
   }
-});
