@@ -1,59 +1,34 @@
-let likes = $('a.soc-list__icon.soc-list__icon_like');
-  let save_likes = JSON.parse(localStorage.getItem('likes'));
+мини
+  let likes = $('a.soc-list__icon.soc-list__icon_like');
+let save_likes = getSafeLikes(); // Возвращает массив чисел: [{id: 3902, type: 2}]
+
+for (let i = 0; i < likes.length; i++) {
+  if (save_likes.length > 0) {
+    // Мы ОБЯЗАНЫ использовать parseInt, чтобы сравнить число из localStorage 
+    // со строкой из атрибута. Иначе 3902 === "3902" даст false.
+    const currentId = parseInt($(likes[i]).attr('data-el-id'), 10);
+    const currentType = parseInt($(likes[i]).attr('data-el-type') || '1', 10);
+
+    // Ищем совпадение в массиве (старый способ save_likes[id] == 'Y' для массивов не работает)
+    const isLiked = save_likes.some(item => item.id === currentId && item.type === currentType);
+
+    if (isLiked) {
+      $(likes[i]).addClass('active');
+    }
+  }
+}
+
+//биг
+const save_likes = getSafeArray('likes'); // Возвращает массив чисел
+
+if (save_likes.length) {
   for (let i = 0; i < likes.length; i++) {
-    if(save_likes != null) {
-      if(save_likes[$(likes[i]).attr('data-el-id')] == 'Y') {
-        $(likes[i]).addClass('active');
-      }
+    // То же самое: приводим строку из атрибута к числу для корректного сравнения
+    const elementId = parseInt($(likes[i]).attr('data-el-id'), 10);
+    const elementType = parseInt($(likes[i]).attr('data-el-type') || defaultType, 10);
+    
+    if (save_likes.some((e) => e.id === elementId && e.type === elementType)) {
+      $(likes[i]).addClass('active');
     }
   }
-
-  function ajax(e) {
-    var id = e.getAttribute('data-el-id');
-    var type = e.getAttribute('data-el-type') || '';
-
-    //чистый массив, без лишнего html от сторонних сервисов
-    let cleanLikes = getSafeLikes();
-    BX.ajax({
-      url: 'ajax.php',
-      data: {
-        element_id : id,
-        likes : JSON.stringify(cleanLikes), // TODO frontend: сделать валидацию данных из localStorage перед отправкой, чтобы не улетел мусор и не было лишних срабатываний журнала безопасности
-      },
-      method: 'POST',
-      dataType: 'html',
-      timeout: 30,
-      async: true,
-      processData: true,
-      scriptsRunFirst: true,
-      emulateOnload: true,
-      start: true,
-      cache: false,
-      onsuccess: function(data){
-        let currentId = parseInt(id, 10);
-        let currentType = parseInt(type, 10);
-        // Проверяется, нет ли уже такой записи в localStorage
-        let exists = cleanLikes.some(item => item.id === currentId && item.type === currentType);
-
-        //если нет добавляю
-        if (!exists) {
-          cleanLikes.push({ id: currentId, type: currentType });
-          setSafeLikes(cleanLikes);
-        }
-        let count = Number(e.nextSibling.innerHTML)+1;
-        $(e).next('.soc-list__counter').text(count);
-        $(e).addClass('active');
-      },
-
-      ----------------------
-
-      const save_likes = getSafeArray('likes');
-
-  if (save_likes.length) {
-    for (let i = 0; i < likes.length; i++) {
-      const elementType = $(likes[i]).attr('data-el-type') || defaultType;
-      if (save_likes.some((e) => e.id === $(likes[i]).attr('data-el-id') && e.type === elementType)) {
-        $(likes[i]).addClass('active');
-      }
-    }
-  }
+}
