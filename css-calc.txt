@@ -1,5 +1,127 @@
-<a class="soc-list__icon soc-list__icon_like active" data-el-type="2" data-el-id="3902" aria-label="Лайк"></a>
-<a class="soc-list__icon soc-list__icon_like active" data-el-type="2" data-el-id="1868" aria-label="Лайк"></a>
+document.addEventListener("DOMContentLoaded", function() {
+  
+  // --- ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ДЛЯ БЕЗОПАСНОЙ РАБОТЫ С LOCALSTORAGE ---
+  
+  /**
+   * Безопасно читает и валидирует массив лайков из localStorage.
+   * Фильтрует HTML-мусор (от WAF) и приводит id/type к целым числам.
+   */
+  function getSafeLikes() {
+    try {
+      let raw = localStorage.getItem('likes');
+      if (!raw) return [];
+      
+      let parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        localStorage.removeItem('likes');
+        return [];
+      }
+      
+      // Фильтруем мусор и приводим к целым числам
+      return parsed.filter(item => {
+        let idNum = parseInt(item.id, 10);
+        let typeNum = parseInt(item.type, 10);
+        return !isNaN(idNum) && !isNaN(typeNum) && idNum > 0;
+      }).map(item => ({
+        id: parseInt(item.id, 10),
+        type: parseInt(item.type, 10)
+      }));
+    } catch (e) {
+      // Если JSON.parse упал из-за HTML, очищаем мусор
+      localStorage.removeItem('likes');
+      return [];
+    }
+  }
 
-likes : [{id: "3902", type: "2"}, {id: "1868", type: "2"}]
+  /**
+   * Безопасно записывает массив лайков в localStorage
+   */
+  function setSafeLikes(likesArray) {
+    localStorage.setItem('likes', JSON.stringify(likesArray));
+  }
+
+  // --- ОСНОВНОЙ КОД ---
+  
+  let likes = $('a.soc-list__icon.soc-list__icon_like');
+  let save_likes = getSafeLikes(); // Получаем чистый массив
+
+  for (let i = 0; i < likes.length; i++) {
+    if (save_likes.length > 0) {
+      let currentId = parseInt($(likes[i]).attr('data-el-id'), 10);
+      let isLiked = save_likes.some(item => item.id === currentId);
+      
+      if (isLiked) {
+        $(likes[i]).addClass('active');
+      }
+    }
+  }
+
+  $('.page-wrap.js-p-wrap').on('click', '.soc-list__icon_like', function (e) {
+    let $el = $(e.target).closest('.soc-list__icon_like');
+    let id_el = $el.attr('data-el-id');
+    
+    if (!$el.hasClass('active')) {
+      ajax($el[0]);
+    }
+  });
+
+  if ($('.page-wrap.js-p-wrap .ya-share2.soc-list__icon.soc-list__icon_share').length) {
+    $('.page-wrap.js-p-wrap').on('click', '.ya-share2.soc-list__icon.soc-list__icon_share', function(e) {
+      let id_el = $(e.target).closest('.soc-list__icon_share').attr('data-id');
+      share(id_el);
+    });
+  }
+
+  function share(id) {
+    BX.ajax({
+      url: 'big/ajax.php',
+      data: { element_id : id, share : 'Y' },
+      method: 'POST', dataType: 'html', timeout: 30, async: true,
+      processData: true, scriptsRunFirst: true, emulateOnload: true,
+      start: true, cache: false,
+      onsuccess: function(data){
+        let count = Number($('.ya-share2.soc-list__icon[data-id="'+id+'"]').next().html()) + 1;
+        $('.ya-share2.soc-list__icon[data-id="'+id+'"]').next().html(count);
+      },
+      onfailure: function(){}
+    });
+  }
+
+  function ajax(e) {
+    var id = e.getAttribute('data-el-id');
+    var type = e.getAttribute('data-el-type') || '1'; 
+
+    let cleanLikes = getSafeLikes(); // Получаем чистый массив перед отправкой
+
+    BX.ajax({
+      url: 'big/ajax.php',
+      data: {
+        element_id : id,
+        // TODO frontend: валидация выполнена. Отправляем массив, где [].id и [].type строго приведены к целым числам. HTML-мусор исключен.
+        likes : cleanLikes, 
+      },
+      method: 'POST',
+      dataType: 'html',
+      timeout: 30, async: true, processData: true,
+      scriptsRunFirst: true, emulateOnload: true, start: true, cache: false,
+      onsuccess: function(data){
+        let currentId = parseInt(id, 10);
+        let currentType = parseInt(type, 10);
+
+        let exists = cleanLikes.some(item => item.id === currentId && item.type === currentType);
+
+        if (!exists) {
+          cleanLikes.push({ id: currentId, type: currentType });
+          setSafeLikes(cleanLikes); // Безопасно записываем
+          save_likes = cleanLikes; 
+        }
+
+        let count = Number(e.nextSibling.innerHTML) + 1;
+        $(e).next('.soc-list__counter').text(count);
+        $(e).addClass('active');
+      },
+      onfailure: function(){}
+    });
+  }
+});
 
