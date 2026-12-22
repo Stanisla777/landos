@@ -1,34 +1,189 @@
-мини
-  let likes = $('a.soc-list__icon.soc-list__icon_like');
-let save_likes = getSafeLikes(); // Возвращает массив чисел: [{id: 3902, type: 2}]
+/* eslint-disable */
+document.addEventListener('DOMContentLoaded', () => {
+  // валидация массива с лайками
+  function getSafeArray(storageKey) {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return [];
 
-for (let i = 0; i < likes.length; i++) {
-  if (save_likes.length > 0) {
-    // Мы ОБЯЗАНЫ использовать parseInt, чтобы сравнить число из localStorage 
-    // со строкой из атрибута. Иначе 3902 === "3902" даст false.
-    const currentId = parseInt($(likes[i]).attr('data-el-id'), 10);
-    const currentType = parseInt($(likes[i]).attr('data-el-type') || '1', 10);
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        localStorage.removeItem(storageKey);
+        return [];
+      }
 
-    // Ищем совпадение в массиве (старый способ save_likes[id] == 'Y' для массивов не работает)
-    const isLiked = save_likes.some(item => item.id === currentId && item.type === currentType);
-
-    if (isLiked) {
-      $(likes[i]).addClass('active');
+      return parsed.filter((item) => {
+        const idNum = parseInt(item.id, 10);
+        const typeNum = parseInt(item.type, 10);
+        return !isNaN(idNum) && !isNaN(typeNum) && idNum > 0;
+      }).map((item) => ({
+        id: parseInt(item.id, 10),
+        type: parseInt(item.type, 10)
+      }));
+    } catch (e) {
+      localStorage.removeItem(storageKey);
+      return [];
     }
   }
-}
+  // Запись без лишнего в массив лайков
+  function setSafeArray(storageKey, arr) {
+    localStorage.setItem(storageKey, JSON.stringify(arr));
+  }
 
-//биг
-const save_likes = getSafeArray('likes'); // Возвращает массив чисел
+  // обработка лайков
+  const likes = $('a.soc-list__icon.soc-list__icon_like');
+  const defaultType = '1';
+  const save_likes = getSafeArray('likes');
 
-if (save_likes.length) {
   for (let i = 0; i < likes.length; i++) {
-    // То же самое: приводим строку из атрибута к числу для корректного сравнения
-    const elementId = parseInt($(likes[i]).attr('data-el-id'), 10);
-    const elementType = parseInt($(likes[i]).attr('data-el-type') || defaultType, 10);
-    
-    if (save_likes.some((e) => e.id === elementId && e.type === elementType)) {
-      $(likes[i]).addClass('active');
+    if (save_likes.length > 0) {
+      const currentId = parseInt($(likes[i]).attr('data-el-id'), 10);
+      const currentType = parseInt($(likes[i]).attr('data-el-type') || '1', 10);
+
+      // Был старый способ save_likes[id] == 'Y' )
+      const isLiked = save_likes.some(item => item.id === currentId && item.type === currentType);
+
+      if (isLiked) {
+        $(likes[i]).addClass('active');
+      }
     }
   }
-}
+  $('.page-wrap').on('click', '.soc-list__icon_like', (e) => {
+    if (!$(e.target).closest('.soc-list__icon_like').hasClass('active')) {
+      ajax($(e.target).closest('.soc-list__icon_like')[0]);
+    }
+  });
+
+  $('.page-wrap').on('click', '.ya-share2.soc-list__icon', (e) => {
+    const elem = $(e.target).closest('.soc-list__icon_share');
+    // console.log($(e.target));
+    share(elem.attr('data-id'), elem.attr('data-el-type'));
+  });
+  // обработка просмотров
+  const viewElem = document.getElementById('section_id');
+  if (viewElem) {
+    const id = viewElem.value;
+    const elementType = viewElem.getAttribute('data-el-type') || defaultType;
+    const viewItem = { id: parseInt(id, 10), type: parseInt(elementType, 10) };
+
+    // получение данных для view
+    let currentValue = getSafeArray('views');
+    // TODO Доработать: вместо localStorage попробовать использовать сторонний плагин (из-за iOS) для хранения локальных данных в браузере
+
+    if (!currentValue.some((e) => e.id === id && e.type === elementType)) {
+      currentValue.push(viewItem);
+      const dataType = viewElem.getAttribute('data-type') || null;
+      ajaxViews(id, elementType, dataType);
+    }
+    setSafeArray('views', currentValue); // TODO frontend: сделать валидацию данных
+  }
+
+  function share(id, type = defaultType) {
+    function intval(val) {
+      val = (val) || 0;
+      val = parseInt(val, 10);
+      return isNaN(val) ? 0 : val;
+    }
+    BX.ajax({
+      url: 'ajax.php',
+      data: {
+        element_id: intval(id),
+        type: intval(type),
+        share: 'Y'
+      },
+      method: 'POST',
+      dataType: 'html',
+      timeout: 30,
+      async: true,
+      processData: true,
+      scriptsRunFirst: true,
+      emulateOnload: true,
+      start: true,
+      cache: false,
+      onsuccess(data) {
+        const count = Number($(`.ya-share2.soc-list__icon[data-id="${id}"]`).next().html()) + 1;
+        $(`.ya-share2.soc-list__icon[data-id="${id}"]`).next().html(count);
+      },
+      onfailure() {
+
+      }
+    });
+  }
+
+  /**
+   *
+   * @param id - id элемента или раздела
+   * @param elementType 1 - элемент, 2 - раздел
+   * @param dataType тип страницы (question/null)
+   */
+  function ajaxViews(id, elementType, dataType = null) {
+    BX.ajax({
+      url: 'views.php',
+      data: { id, element_type: elementType, data_type: dataType },
+      method: 'POST',
+      dataType: 'html',
+      timeout: 30,
+      async: true,
+      processData: true,
+      scriptsRunFirst: true,
+      emulateOnload: true,
+      start: true,
+      cache: false,
+      onsuccess(data) {
+        // console.log(data);
+      },
+      onfailure() {
+
+      }
+    });
+  }
+  function ajax(e) {
+    const id = e.getAttribute('data-el-id');
+    const type = e.getAttribute('data-el-type') || defaultType;
+
+    // чистый массив для отправки
+    const cleanLikes = getSafeArray('likes');
+    BX.ajax({
+      url: 'ajax.php',
+      data: {
+        element_id: id,
+        type,
+        likes: JSON.stringify(cleanLikes),
+      },
+      method: 'POST',
+      dataType: 'html',
+      timeout: 30,
+      async: true,
+      processData: true,
+      scriptsRunFirst: true,
+      emulateOnload: true,
+      start: true,
+      cache: false,
+      onsuccess(data) {
+        const currentId = parseInt(id, 10);
+        const currentType = parseInt(type, 10);
+        let currentValue = getSafeArray('likes');
+
+        if (!currentValue.some(e => e.id === currentId && e.type === currentType)) {
+          currentValue.push({ id: currentId, type: currentType });
+          setSafeArray('likes', currentValue); // запись без лищнего html
+
+          const count = Number(e.nextSibling.innerHTML) + 1;
+          $(e).next('.soc-list__counter').text(count);
+          $(e).addClass('active');
+        }
+      },
+      onfailure() {
+
+      }
+    });
+  }
+  function isEmptyObject(obj) {
+    for (const i in obj) {
+      if (obj.hasOwnProperty(i)) {
+        return false;
+      }
+    }
+    return true;
+  }
+});
