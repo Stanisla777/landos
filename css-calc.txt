@@ -1,41 +1,29 @@
-.parent {
-  display: grid;
-  gap: 16px; // Ваш отступ между элементами
+<component-general :getters="'TAXMEDICINE'" :max="100000000" :hint="'Кроме дорогостоящего лечения'" :label="'Лечение, анализы, лекарства, ₽'" />
 
-  &.auto-column {
-    // Базовая сетка из 6 колонок дает максимальную гибкость
-    grid-template-columns: repeat(6, 1fr);
-
-    //  1 БЛОК: занимает половину ширины (3 из 6 колонок)
-    &:has(> .item:nth-child(1):last-child) {
-      > .item { grid-column: span 3; }
-    }
-
-    //  2 БЛОКА: каждый занимает половину ширины (3 из 6 колонок)
-    &:has(> .item:nth-child(2):last-child) {
-      > .item { grid-column: span 3; }
-    }
-
-    //  3 БЛОКА: каждый занимает треть ширины (2 из 6 колонок)
-    &:has(> .item:nth-child(3):last-child) {
-      > .item { grid-column: span 2; }
-    }
-
-    //  4 БЛОКА: первые 3 по трети, 4-й занимает половину
-    &:has(> .item:nth-child(4):last-child) {
-      > .item:nth-child(-n+3) { grid-column: span 2; } // 1, 2, 3 элементы
-      > .item:nth-child(4)    { grid-column: span 3; } // 4 элемент
-    }
-
-    //  5 БЛОКОВ: первые 3 по трети, 4-й и 5-й по половине
-    &:has(> .item:nth-child(5):last-child) {
-      > .item:nth-child(-n+3) { grid-column: span 2; } // 1, 2, 3 элементы
-      > .item:nth-child(n+4)  { grid-column: span 3; } // 4 и 5 элементы
-    }
-
-    //  6 и более БЛОКОВ (на всякий случай): все по трети ширины
-    &:has(> .item:nth-child(6)) {
-      > .item { grid-column: span 2; }
-    }
-  }
+props: {
+  getters: {
+      type: String,
+      default: ''
+    },
 }
+
+setup() {
+    // 1. Создаем ref для доступа к DOM-элементу инпута
+    const amountInput = ref(null);
+
+    // 2. Инициализируем синхронизацию со Store
+    const { dataField } = useDebounceStoreSync(
+      'ActionAverageMonthlyIncome',
+      () => store.getters.AVERAGEMONTHLYINCOME
+    );
+
+    // 3. Применяем ограничение максимального значения
+    // useMaxValue(dataField, 10000000, amountInput);
+
+    // 4. Возвращаем переменные для использования в шаблоне
+    return {
+      dataField,
+      amountInput
+    };
+  },
+
