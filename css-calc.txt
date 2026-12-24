@@ -1,16 +1,138 @@
-// src/utils/formatDecimal.js
-export function formatDecimal(val) {
-  if (val === undefined || val === null || val === '') {
-    return '';
-  }
-  
-  const num = Number(val);
-  if (isNaN(num)) {
-    return val; // или '', если хотите скрывать невалидные значения
-  }
+<template>
+  <div class="calculator__grid-column two-column calculator-area-row">
+    <div v-for="(item, index) in social_tax_deductions_child" :key="item.id" class="input-story-container">
+      <div class="calculator__row-title-container space-beetwen m-b-0">
+        <p v-if="item.id !== 0" class="p1-semibold ds-color-muted">Образование ребёнка {{item.id + 1}}</p>
+        <p v-else class="p1-semibold ds-color-muted">Образование ребёнка</p>
+        <!--social_deduction_limit потом поменять на реальный расчёт из state-->
+        <p v-if="social_deduction_limit" class="p1-semibold ds-color-primary">{{formatDecimal(social_deduction_limit)}}</p>
+      </div>
 
-  return new Intl.NumberFormat('ru-RU', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(Math.abs(num));
+      <div class="calculator__input-with-remove">
+        <DsInput
+          ref="amountInput"
+          class="height-56"
+          v-model="dataField"
+          :label="'Очное обучение до 24 лет, ₽'"
+          :hint="`Сумма вычета до ${formatDecimal(education_child_limit)} на ребёнка`"
+          :max="limits_for_fields"
+          preset="amount"
+          labelPosition="inside"
+          :unit="''"
+          :maxlength="100"
+          :autocomplete="'off'"
+        />
+        <div class="calculator__block-remove"
+             :data-id="item.id"
+             v-if="index > 0"
+             @click="removeChild">
+          
+        </div>
+      </div>
+
+    </div>
+  </div>
+  <div class="calculator__row  small-margin">
+    <ds-button
+      :text="'Добавить ребёнка'"
+      :variant="'outline'"
+      :size="'medium'"
+      :disabled="disabled_btn"
+      :loading="false"
+      :rounded="false"
+      :block="false"
+      :dark-mode="false"
+      :arrow="false"
+      icon="icon-left"
+      @click="addChild"
+    >
+      
+    </ds-button>
+  </div>
+
+</template>
+
+methods:{
+    formatDecimal,
+    addChild(){
+      store.dispatch('ActionSocialAddChild');
+    },
+    removeChild(el){
+      const element = el.currentTarget;
+      const dataId = element.getAttribute('data-id');
+      store.dispatch('ActionSocialRemoveChild',dataId);
+    }
+
+  },
+  computed:{
+    //временно, потом удалить, просто чтобы проверять подстановку со state
+    social_deduction_limit() {
+      return store.getters.SOCIAL_DEDUCTION_LIMIT
+    },
+    limits_for_fields() {
+      return store.getters.LIMITSFORFIELDS.social_limits
+    },
+    social_tax_deductions_child() {
+      return store.getters.SOCIALTAXDEDUCTIONS.child
+    },
+    education_child_limit() {
+      return store.getters.EDUCATIONCHILDLIMIT
+    },
+    disabled_btn() {
+      return store.getters.DISABLEDBTNADDCHILDEDUCATION
+    },
+  },
+
+store
+export default createStore({
+  state:{
+//СОЦИАЛЬНЫЕ ВЫЧЕТЫ
+    social_tax_deductions:{
+      tax_medicine:0, //медицина
+      tax_education:0, //образование
+      tax_sport:0, //спорт
+      tax_insurance:0, //страхование
+      tax_funded_pension:0, //Накопительная пенсия
+      tax_qualification_assessment:0, //Независимая оценка квалификации
+      tax_expensive_treatment:0, //дорогостоящее лечение
+      tax_charity:20, //благотворительность
+      //дети
+      child:[
+        {
+          id:0,
+          value:''
+        }
+      ]
+    },
+actions:{
+//добавить ребёнка в социальных вычетах
+    ActionSocialAddChild({commit,state}) {
+      commit('mutationSocialAddChild')
+    },
+    //удалить ребёнка в социальных вычетах
+    ActionSocialRemoveChild({commit,state}, param) {
+      commit('mutationSocialRemoveChild', param);
+    },
 }
+
+mutations:{
+    //добавить ребёнка в социальных вычетах
+    mutationSocialAddChild(state) {
+      let object = {};
+      const countChild = state.social_tax_deductions.child.length;
+      object.id = countChild;
+      object.value='';
+      if (countChild<20) {
+        state.social_tax_deductions.child.push(object);
+
+      }
+      state.disabled_btn_add_child_education = countChild === 19;
+      object = {};
+    },
+    //удалить ребёнка в социальных вычетах за обучение
+    mutationSocialRemoveChild(state, received_perem) {
+      //удалить объект из массива social_tax_deductions.child по id
+    }
+}
+})
+  
