@@ -1,65 +1,40 @@
-export default {
-setup() {
-    // 1. Создаем ref для доступа к DOM-элементу инпута
-    const amountInput = ref(null);
-
-    // 2. Инициализируем синхронизацию со Store
-    const { dataField } = useDebounceStoreSync(
-      'ActionIncomeContractYear',
-      () => store.getters.INCOMECONTRACTYEAR
-    );
-
-    // 4. Возвращаем переменные для использования в шаблоне
-    return {
-      dataField,
-      amountInput
-    };
-  },
-  computed:{
-social_tax_deductions_child() {
-      return store.getters.SOCIALTAXDEDUCTIONS?.child || []
-    },
-
-  }
-
+useDebounceArrayItemSync.js
 
 import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
-import store from "../store";
-import { debounce } from "../../../modules/debounce";
+import store from "../store"; // Проверьте путь к вашему store
+import { debounce } from "../../../modules/debounce"; // Проверьте путь к debounce
 
-export function useDebounceStoreSync(actionName, getInitialValue) {
-  const dataField = ref('');
+export function useDebounceArrayItemSync(itemId, getArrayFn, actionName) {
+  const inputValue = ref('');
   const isInitialized = ref(false);
   const skipNextWatch = ref(true);
 
-  // Создаем debounce-функцию
+  // Вспомогательная функция для поиска конкретного элемента в массиве
+  const getItem = () => {
+    const arr = typeof getArrayFn === 'function' ? getArrayFn() : getArrayFn;
+    return arr?.find(item => item.id === itemId);
+  };
+
   const debouncedUpdate = debounce((newValue) => {
     if (skipNextWatch.value || !isInitialized.value) return;
 
-    const cleanedFields = String(newValue).replace(/\s/g, '');
-    
-    const valueToSave = cleanedFields === '' ? '' : parseInt(cleanedFields, 10);
+    const cleanedValue = String(newValue).replace(/\s/g, '');
+    const valueToSave = cleanedValue === '' ? '' : parseInt(cleanedValue, 10);
 
-    store.dispatch(actionName, valueToSave)
-      .finally(() => {
-
-      });
+    // Передаем в экшен ОБЪЕКТ с id и значением, чтобы стор знал, кого обновлять
+    store.dispatch(actionName, { id: itemId, value: valueToSave });
   }, 500);
 
   onMounted(() => {
     skipNextWatch.value = true;
-
     nextTick(() => {
-      // Получаем значение: поддерживаем как функцию-геттер, так и ComputedRef
-      const val = typeof getInitialValue === 'function'
-        ? getInitialValue()
-        : getInitialValue?.value;
+      const item = getItem();
+      const val = item ? item.value : '';
 
       if (val === 0 || val === '' || val === null || val === undefined) {
-        dataField.value = '';
+        inputValue.value = '';
       } else {
-        // Если в Store число, форматируем его с пробелами для красивого отображения
-        dataField.value = typeof val === 'number' ? val.toLocaleString('ru-RU') : String(val);
+        inputValue.value = typeof val === 'number' ? val.toLocaleString('ru-RU') : String(val);
       }
 
       nextTick(() => {
@@ -69,19 +44,187 @@ export function useDebounceStoreSync(actionName, getInitialValue) {
     });
   });
 
-  watch(dataField, (newValue) => {
+  // 1. Следим за изменениями в инпуте -> отправляем в стор
+  watch(inputValue, (newValue) => {
     if (skipNextWatch.value || !isInitialized.value) return;
     debouncedUpdate(newValue);
   });
+
+  // 2. Следим за изменениями в сторе -> обновляем инпут (на случай сброса формы или внешних изменений)
+  watch(
+    () => {
+      const item = getItem();
+      return item ? item.value : null;
+    },
+    (storeValue) => {
+      if (!isInitialized.value) return;
+      
+      const cleanedInput = String(inputValue.value).replace(/\s/g, '');
+      const cleanedStore = String(storeValue ?? '').replace(/\s/g, '');
+
+      // Обновляем инпут только если значение в сторе реально изменилось
+      if (cleanedInput !== cleanedStore) {
+        skipNextWatch.value = true; // Блокируем обратный вызов debouncedUpdate
+        if (storeValue === 0 || storeValue === '' || storeValue === null || storeValue === undefined) {
+          inputValue.value = '';
+        } else {
+          inputValue.value = typeof storeValue === 'number' ? storeValue.toLocaleString('ru-RU') : String(storeValue);
+        }
+        nextTick(() => {
+          skipNextWatch.value = false;
+        });
+      }
+    }
+  );
 
   onBeforeUnmount(() => {
     debouncedUpdate.cancel();
   });
 
-  // Возвращаем только то, что нужно компоненту
-  return {
-    dataField,
-    isInitialized,
-    skipNextWatch
-  };
+  return { inputValue };
+}
+
+---------------------
+ChildEducationInput.vue
+
+<template>
+  <div class="calculator__input-with-remove">
+    <DsInput
+      ref="amountInput"
+      class="height-56"
+      v-model="inputValue"
+      :label="'Очное обучение до 24 лет, ₽'"
+      :hint="`Сумма вычета до ${formatDecimal(educationChildLimit)} на ребёнка`"
+      :max="limitsForFields"
+      preset="amount"
+      labelPosition="inside"
+      :unit="''"
+      :maxlength="100"
+      :autocomplete="'off'"
+    />
+    
+    <div class="calculator__block-remove"
+         v-if="index > 0"
+         @click="$emit('remove', item.id)">
+      <!-- Иконка удаления -->
+    </div>
+  </div>
+</template>
+
+<script>
+import { useDebounceArrayItemSync } from '@/composables/useDebounceArrayItemSync.js'; // Проверьте путь
+import { formatDecimal } from '@/utils/formatDecimal.js'; // Ваш форматтер из прошлого вопроса
+
+export default {
+  props: {
+    item: { type: Object, required: true }, // { id: 0, value: '' }
+    index: { type: Number, required: true },
+    limitsForFields: { type: Number, default: 0 },
+    educationChildLimit: { type: [Number, String], default: 0 }
+  },
+  emits: ['remove'],
+  setup(props) {
+    // Инициализируем композабл конкретно для ЭТОГО item.id
+    const { inputValue } = useDebounceArrayItemSync(
+      props.item.id,
+      () => window.$nuxt?.$store?.getters?.SOCIALTAXDEDUCTIONS?.child || [], // Или прямой импорт store, как у вас было
+      'ActionUpdateChildValue' // Новый экшен
+    );
+
+    return {
+      inputValue,
+      formatDecimal
+    };
+  }
+}
+</script>
+
+------------------------
+
+Родительский компонент
+<template>
+  <div class="calculator__grid-column two-column calculator-area-row">
+    
+    <!-- Делегируем всю логику инпута дочернему компоненту -->
+    <ChildEducationInput
+      v-for="(item, index) in social_tax_deductions_child"
+      :key="item.id"
+      :item="item"
+      :index="index"
+      :limits-for-fields="limits_for_fields"
+      :education-child-limit="education_child_limit"
+      @remove="removeChild"
+    />
+
+  </div>
+
+  <div class="calculator__row small-margin">
+    <ds-button
+      text="Добавить ребёнка"
+      variant="outline"
+      size="medium"
+      :disabled="disabled_btn"
+      icon="icon-left"
+      @click="addChild"
+    />
+  </div>
+</template>
+
+<script>
+import ChildEducationInput from './ChildEducationInput.vue'; // Проверьте путь
+
+export default {
+  components: {
+    ChildEducationInput
+  },
+  methods: {
+    addChild() {
+      this.$store.dispatch('ActionSocialAddChild');
+    },
+    removeChild(id) {
+      this.$store.dispatch('ActionSocialRemoveChild', id);
+    }
+  },
+  computed: {
+    social_tax_deductions_child() {
+      return this.$store.getters.SOCIALTAXDEDUCTIONS?.child || [];
+    },
+    limits_for_fields() {
+      return this.$store.getters.LIMITSFORFIELDS?.social_limits || 0;
+    },
+    education_child_limit() {
+      return this.$store.getters.EDUCATIONCHILDLIMIT;
+    },
+    disabled_btn() {
+      return this.$store.getters.DISABLEDBTNADDCHILDEDUCATION;
+    }
+  }
+}
+</script>
+
+------------------
+// В вашем store:
+
+actions: {
+  // ... ваши старые экшены
+  ActionUpdateChildValue({ commit }, payload) {
+    // payload выглядит как { id: 1, value: 50000 }
+    commit('mutationUpdateChildValue', payload);
+  }
+},
+
+mutations: {
+  // ... ваши старые мутации
+  
+  mutationUpdateChildValue(state, { id, value }) {
+    const childArray = state.social_tax_deductions.child;
+    const targetItem = childArray.find(item => item.id === id);
+    
+    if (targetItem) {
+      targetItem.value = value;
+    }
+    
+    // Здесь можно добавить пересчёт общих лимитов, если нужно
+    // commit('recalculateSocialLimits');
+  }
 }
