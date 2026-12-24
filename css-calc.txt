@@ -1,21 +1,87 @@
-mutationSocialAddChild(state) {
-      if (state.social_tax_deductions.child.length < 20) {
-        state.social_tax_deductions.child.push({
-          id: state.next_child_id, // Берём уникальный ID
-          value: ''
-        });
-        state.next_child_id++; // Увеличиваем счётчик для следующего раза
-      }
-      // Обновляем состояние кнопки (блокируем, если достигли 20)
-      state.disabled_btn_add_child_education = state.social_tax_deductions.child.length >= 20;
+export default {
+setup() {
+    // 1. Создаем ref для доступа к DOM-элементу инпута
+    const amountInput = ref(null);
+
+    // 2. Инициализируем синхронизацию со Store
+    const { dataField } = useDebounceStoreSync(
+      'ActionIncomeContractYear',
+      () => store.getters.INCOMECONTRACTYEAR
+    );
+
+    // 4. Возвращаем переменные для использования в шаблоне
+    return {
+      dataField,
+      amountInput
+    };
+  },
+  computed:{
+social_tax_deductions_child() {
+      return store.getters.SOCIALTAXDEDUCTIONS?.child || []
     },
 
-    mutationSocialRemoveChild(state, idToRemove) {
-      // Фильтруем массив, оставляя только те элементы, чей id НЕ совпадает с удаляемым
-      state.social_tax_deductions.child = state.social_tax_deductions.child.filter(
-        child => child.id !== idToRemove
-      );
-      
-      // После удаления снова проверяем, нужно ли разблокировать кнопку добавления
-      state.disabled_btn_add_child_education = state.social_tax_deductions.child.length >= 20;
-    }
+  }
+
+
+import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import store from "../store";
+import { debounce } from "../../../modules/debounce";
+
+export function useDebounceStoreSync(actionName, getInitialValue) {
+  const dataField = ref('');
+  const isInitialized = ref(false);
+  const skipNextWatch = ref(true);
+
+  // Создаем debounce-функцию
+  const debouncedUpdate = debounce((newValue) => {
+    if (skipNextWatch.value || !isInitialized.value) return;
+
+    const cleanedFields = String(newValue).replace(/\s/g, '');
+    
+    const valueToSave = cleanedFields === '' ? '' : parseInt(cleanedFields, 10);
+
+    store.dispatch(actionName, valueToSave)
+      .finally(() => {
+
+      });
+  }, 500);
+
+  onMounted(() => {
+    skipNextWatch.value = true;
+
+    nextTick(() => {
+      // Получаем значение: поддерживаем как функцию-геттер, так и ComputedRef
+      const val = typeof getInitialValue === 'function'
+        ? getInitialValue()
+        : getInitialValue?.value;
+
+      if (val === 0 || val === '' || val === null || val === undefined) {
+        dataField.value = '';
+      } else {
+        // Если в Store число, форматируем его с пробелами для красивого отображения
+        dataField.value = typeof val === 'number' ? val.toLocaleString('ru-RU') : String(val);
+      }
+
+      nextTick(() => {
+        skipNextWatch.value = false;
+        isInitialized.value = true;
+      });
+    });
+  });
+
+  watch(dataField, (newValue) => {
+    if (skipNextWatch.value || !isInitialized.value) return;
+    debouncedUpdate(newValue);
+  });
+
+  onBeforeUnmount(() => {
+    debouncedUpdate.cancel();
+  });
+
+  // Возвращаем только то, что нужно компоненту
+  return {
+    dataField,
+    isInitialized,
+    skipNextWatch
+  };
+}
