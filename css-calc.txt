@@ -1,3 +1,250 @@
-selected_ratio_area_activity_onchild() {
+<div data-vue-app="single-tax-deduction-calculator-new"data-birth-children-standart-deduction='{
+   "first":[{"begin":"2023","end":"2024","maxAmount":"1400"},{"begin":"2025","end":"","maxAmount":"1400"}],
+   "second":[{"begin":"2023","end":"2024","maxAmount":"1400"},{"begin":"2025","end":"","maxAmount":"2800"}],
+    "third":[{"begin":"2023","end":"2024","maxAmount":"3000"},{"begin":"2025","end":"","maxAmount":"6000"}]}'>
+</div>
+
+//размер месячного стандартного вычета на ребенка в соответствии с его порядком рождения
+    ActionBirthChildrenStandartDeduction({commit,state}, param) {
+      commit('mutationBirthChildrenStandartDeduction', param)
+    },
+
+    //размер месячного стандартного вычета на ребенка в соответствии с его порядком рождения
+    mutationBirthChildrenStandartDeduction(state, received_perem) {
+      state.standart_tax_deductions.onchild.area_activity[0].array_from_attr_birth_children_first = received_perem.first;
+      state.standart_tax_deductions.onchild.area_activity[0].ratio = getMaxLimit(state.selected_year,state.standart_tax_deductions.onchild.area_activity[0].array_from_attr_birth_children_first);
+      state.standart_tax_deductions.onchild.area_activity[1].array_from_attr_birth_children_second = received_perem.second;
+      state.standart_tax_deductions.onchild.area_activity[1].ratio = getMaxLimit(state.selected_year,state.standart_tax_deductions.onchild.area_activity[1].array_from_attr_birth_children_second);
+      state.standart_tax_deductions.onchild.area_activity[2].array_from_attr_birth_children_third = received_perem.third;
+      state.standart_tax_deductions.onchild.area_activity[2].ratio = getMaxLimit(state.selected_year,state.standart_tax_deductions.onchild.area_activity[2].array_from_attr_birth_children_third);
+    },
+    // выбран год
+    mutationTabTime(state, received_perem) {
+      const targetId = String(received_perem);
+      state.array_year.forEach((item, index) => {
+        item.active = (String(item.id) === targetId);
+        if (String(item.id) === targetId) {
+          item.active=true
+          state.selected_year = parseInt(item.year)
+        } else {
+          item.active=false
+        }
+      })
+      //лимиты и ограничения в зависимости от выбранного года
+      state.charity_limit = getMaxLimit(state.selected_year,state.array_from_attr_charity_limit);
+      state.education_child_limit = getMaxLimit(state.selected_year,state.array_from_attr_education_child_limit);
+      state.social_deduction_limit = getMaxLimit(state.selected_year,state.array_social_deduction_limit);
+      state.property_limit = getMaxLimit(state.selected_year,state.array_from_attr_property_limit);
+      state.mortgage_interest_limit = getMaxLimit(state.selected_year,state.array_from_attr_mortgage_interest_limit);
+
+      state.standart_tax_deductions.onchild.area_activity[0].ratio = getMaxLimit(state.selected_year,state.standart_tax_deductions.onchild.area_activity[0].array_from_attr_birth_children_first);
+      state.standart_tax_deductions.onchild.area_activity[1].ratio = getMaxLimit(state.selected_year,state.standart_tax_deductions.onchild.area_activity[1].array_from_attr_birth_children_second);
+      state.standart_tax_deductions.onchild.area_activity[2].ratio = getMaxLimit(state.selected_year,state.standart_tax_deductions.onchild.area_activity[2].array_from_attr_birth_children_third);
+      // 2. Находим объект в массиве по id (используем .find вместо .filter)
+      const childId = state.standart_tax_deductions.onchild.selected_id_area_activity;
+      const selectedItem = state.standart_tax_deductions.onchild.area_activity.find(
+        item => item.id === childId
+      );
+
+      //Необходим пересчёт для детей с стандартном режиме
+      if (selectedItem) {
+        state.standart_tax_deductions.onchild.selected_ratio_area_activity = selectedItem.ratio;
+      } else {
+        // 4. Страховка: если по какой-то причине id не найден, сбрасываем значения
+        state.standart_tax_deductions.onchild.selected_ratio_area_activity = '';
+      }
+    },
+
+    //СТАНДАРТНЫЕ ВЫЧЕТЫ
+    //выбранная льгота в стандартном вычете или выбран какой по счёту ребёнок
+    mutationSelectedItemRatioStandartOneSelf(state, received_perem) {
+
+      // 1. Извлекаем id из переданного параметра
+      // (судя по вашему коду, приходит массив с одним объектом: received_perem[0].id)
+      const targetId = received_perem[0][0]?.id;
+
+      // 2. Находим объект в массиве по id
+      const selectedItem = state.standart_tax_deductions[received_perem[1]].area_activity.find(
+        item => item.id === targetId
+      );
+
+      // 3. Если объект найден, записываем его ratio и id в state
+      if (selectedItem) {
+        state.standart_tax_deductions[received_perem[1]].selected_ratio_area_activity = selectedItem.ratio;
+        state.standart_tax_deductions[received_perem[1]].selected_id_area_activity = selectedItem.id;
+      } else {
+        // 4. Страховка: если по какой-то причине id не найден, сбрасываем значения
+        state.standart_tax_deductions[received_perem[1]].selected_ratio_area_activity = '';
+        state.standart_tax_deductions[received_perem[1]].selected_id_area_activity = '';
+      }
+    },
+
+
+standart_tax_deductions:{
+      oneself: {
+        selected_id_area_activity: '',
+        selected_ratio_area_activity: '',
+        area_activity: [
+          {
+            id: 0,
+            label: 'Донор костного мозга',
+            ratio: 500
+          },
+          {
+            id: 1,
+            label: 'Инвалиды с детства, инвалиды I или II групп',
+            ratio: 500
+          },
+          {
+            id: 2,
+            label: 'Инвалиды в результате военной службы',
+            ratio: 3000
+          },
+          {
+            id: 3,
+            label: 'Инвалиды ВОВ',
+            ratio: 3000
+          },
+          {
+            id: 4,
+            label: 'Участник ВОВ',
+            ratio: 500
+          },
+          {
+            id: 5,
+            label: 'Участники испытаний ядерного оружия',
+            ratio: 3000
+          },
+          {
+            id: 6,
+            label: 'Чернобыльцы',
+            ratio: 3000
+          },
+          {
+            id: 7,
+            label: 'Отличник ГТО',
+            ratio: 18000
+          },
+
+
+        ]
+      },
+      onchild:{
+        //касается лимитов на детей
+        selected_id_area_activity: '',
+        selected_ratio_area_activity: '',
+        area_activity:[
+          {
+            id: 0,
+            label: 'Первый ребенок',
+            array_from_attr_birth_children_first:[],
+            ratio:0,
+          },
+          {
+            id: 1,
+            label: 'Второй ребенок',
+            array_from_attr_birth_children_second:[],
+            ratio:0,
+          },
+          {
+            id: 2,
+            label: 'Третий и последующий',
+            array_from_attr_birth_children_third:[],
+            ratio:0,
+          },
+
+        ],
+        //добавленные дети
+        array_addeded_child:[
+          {
+            id:0,
+            parent_category:[
+              {
+                id:0,
+                lebel:'Родитель, супруг(а) родителя, усыновитель'
+              },
+              {
+                id:1,
+                lebel:'Опекун, попечитель, приёмный родитель'
+              },
+
+            ]
+          }
+        ],
+
+      }
+    },
+
+    //Компонент
+    <div class="input-story-container">
+          <div class="calculator__row-title-container space-beetwen m-b-8">
+            <p class="p1-semibold ds-color-muted">Ребёнок</p>
+            <p class="p1-semibold ds-color-primary">{{ formatDecimal(standart_tax_deductions.oneself.area_activity[3].ratio) }}!!</p>
+          </div>
+          <ds-multi-select
+            class="height-56"
+            v-model="selectedItemOneChild"
+            label-position="inside"
+            :label="'Какой по счёту в семье'"
+            :options="standart_tax_deductions.onchild.area_activity"
+            :flat="true"
+            :single-select="true"
+            placeholder="Выберите вариант"
+            :hint="selectedItemOneChild.length>0 ? `Сумма вычета до ${formatDecimal(selected_ratio_area_activity_onchild)} в месяц` : ''"
+          />
+
+          <div class="calculator__row extra-small">
+            <div class="input-story-container">
+              <DsCheckbox
+                v-model="dataFieldCheck"
+                :label="'Есть инвалидность'"
+                :show-text="true"
+                :size="'large'"
+                :disabled="false"
+                :indeterminate="false"
+                :error="false"
+                :error-text="'Обязательное поле'"
+                :dark-mode="false"
+                :locked="false"
+              />
+            </div>
+          </div>
+        </div>
+
+        data(){
+    return {
+      selectedItemOneSelf:[],
+      selectedItemOneChild:[],
+      dataFieldCheck:false
+    }
+  },
+
+  computed:{
+    //На себя
+    standart_tax_deductions() {
+      return store.getters.STANDARTTAXDEDUCTIONS
+    },
+    selected_ratio_area_activity_oneself() {
+      return store.getters.STANDARTTAXDEDUCTIONS.oneself.selected_ratio_area_activity
+    },
+
+    //На ребёнка
+    selected_ratio_area_activity_onchild() {
       return store.getters.STANDARTTAXDEDUCTIONS.onchild.selected_ratio_area_activity
     },
+
+  },
+
+  watch:{
+    
+    selectedItemOneChild(){
+      store.dispatch('ActionSelectedItemRatioStandartChild', this.selectedItemOneChild);
+    },
+
+
+  },
+
+  sekectedItemOneChild = [{id:0,label:Первый ребенок}]
+
+
+    
