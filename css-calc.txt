@@ -1,34 +1,48 @@
-Родительский компонент такой:
+родительский компонент
 <template>
-  <div class="calculator__grid-column two-column calculator-area-row">
-    <!-- Динамический список детей -->
-    <ChildStandardDeductionBlock
-      v-for="(item, index) in array_addeded_child"
-      :key="item.id"
-      :item="item"
-      :index="index"
-      :selected_year="selected_year"
-      :area_activity_options="standart_tax_deductions.onchild.area_activity"
-      :parent_category_options="standart_tax_deductions.onchild.parent_category_options"
-      @remove="removeChildBlock"
-    />
-  </div>
-  <!-- Кнопка добавления -->
   <div class="calculator__row small-margin">
     <ds-button
-      :text="'Добавить ребёнка'"
-      :variant="'outline'"
-      :size="'medium'"
-      :disabled="false"
-      :loading="false"
-      :rounded="false"
-      :block="false"
-      :dark-mode="false"
-      :arrow="false"
+      text="Добавить ребёнка"
+      variant="outline"
+      size="medium"
       icon="icon-left"
       @click="addChildBlock"
     />
   </div>
+
+  <!-- ВАРИАНТ 1: Год < 2025. Каждый ребёнок в своей отдельной двухколоночной строке -->
+  <template v-if="selected_year < 2025">
+    <div
+      v-for="(item, index) in array_added_child"
+      :key="item.id"
+      class="calculator__grid-column two-column calculator-area-row"
+    >
+      <ChildStandardDeductionBlock
+        :item="item"
+        :index="index"
+        :selected_year="selected_year"
+        :area_activity_options="standart_tax_deductions.onchild.area_activity"
+        :parent_category_options="standart_tax_deductions.onchild.parent_category_options"
+        @remove="removeChildBlock"
+      />
+    </div>
+  </template>
+
+  <!-- ВАРИАНТ 2: Год >= 2025. Один общий двухколоночный контейнер, дети выстраиваются по 2 в ряд -->
+  <template v-else>
+    <div class="calculator__grid-column two-column calculator-area-row">
+      <ChildStandardDeductionBlock
+        v-for="(item, index) in array_added_child"
+        :key="item.id"
+        :item="item"
+        :index="index"
+        :selected_year="selected_year"
+        :area_activity_options="standart_tax_deductions.onchild.area_activity"
+        :parent_category_options="standart_tax_deductions.onchild.parent_category_options"
+        @remove="removeChildBlock"
+      />
+    </div>
+  </template>
 </template>
 
 <script>
@@ -56,26 +70,27 @@ export default {
     standart_tax_deductions() {
       return store.getters.STANDARTTAXDEDUCTIONS;
     },
-    array_addeded_child() {
-      return store.getters.STANDARTTAXDEDUCTIONS?.onchild?.array_addeded_child || [];
+    array_added_child() {
+      return store.getters.STANDARTTAXDEDUCTIONS?.onchild?.array_added_child || [];
     }
   }
 }
 </script>
 
+------------------
 дочерний
 <template>
-  <div class="input-story-container">
+  <!-- РЕЖИМ 1: Год < 2025. Компонент сам создаёт внутреннюю двухколоночную сетку -->
+  <div v-if="selected_year < 2025" class="calculator__grid-column two-column">
+    
+    <!-- Левая колонка: Порядок, Инвалидность, Удалить -->
+    <div class="input-story-container">
+      <div class="calculator__row-title-container space-beetwen m-b-8">
+        <p class="p1-semibold ds-color-muted">Ребёнок</p>
+        <p class="p1-semibold ds-color-primary">{{ formatDecimal(currentLimit) }}</p>
+      </div>
 
-    <!-- Первая колонка: Порядок ребёнка и Инвалидность -->
-
-    <div class="calculator__row-title-container space-beetwen m-b-8">
-      <p class="p1-semibold ds-color-muted">Ребёнок</p>
-      <p class="p1-semibold ds-color-primary">{{ formatDecimal(currentLimit) }}!!</p>
-    </div>
-
-    <div class="calculator__input-with-remove">
-      <div>
+      <div class="calculator__input-with-remove">
         <ds-multi-select
           class="height-56"
           :model-value="selectedChildOrderArray"
@@ -88,8 +103,8 @@ export default {
           placeholder="Выберите вариант"
           :hint="currentLimit > 0 ? `Сумма вычета до ${formatDecimal(currentLimit)} в месяц` : ''"
         />
+        
         <div class="calculator__row extra-small">
-        <div class="input-story-container">
           <DsCheckbox
             :model-value="item.has_disability"
             @update:model-value="val => updateField('has_disability', val)"
@@ -98,20 +113,17 @@ export default {
             :size="'large'"
           />
         </div>
-      </div>
-      </div>
-      <!-- Кнопка удаления -->
-      <div class="calculator__block-remove" v-if="index > 0" @click="$emit('remove', item.id)">
-        <svg width="20" height="22" viewBox="0 0 20 22" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M8 2C7.73478 2 7.48043 2.10536 7.29289 2.29289C7.10536 2.48043 7 2.73478 7 3L7 4L13 4V3C13 2.73478 12.8946 2.48043 12.7071 2.29289C12.5196 2.10536 12.2652 2 12 2L8 2ZM15 4V3C15 2.20435 14.6839 1.44129 14.1213 0.87868C13.5587 0.31607 12.7956 0 12 0L8 0C7.20435 0 6.44129 0.31607 5.87868 0.87868C5.31607 1.44129 5 2.20435 5 3L5 4L1 4C0.447715 4 0 4.44772 0 5C0 5.55228 0.447715 6 1 6H2L2 19C2 19.7957 2.31607 20.5587 2.87868 21.1213C3.44129 21.6839 4.20435 22 5 22L15 22C15.7957 22 16.5587 21.6839 17.1213 21.1213C17.6839 20.5587 18 19.7957 18 19L18 6L19 6C19.5523 6 20 5.55228 20 5C20 4.44772 19.5523 4 19 4L15 4ZM4 6L4 19C4 19.2652 4.10536 19.5196 4.29289 19.7071C4.48043 19.8946 4.73478 20 5 20L15 20C15.2652 20 15.5196 19.8946 15.7071 19.7071C15.8946 19.5196 16 19.2652 16 19L16 6L4 6ZM8 9C8.55228 9 9 9.44771 9 10V16C9 16.5523 8.55228 17 8 17C7.44772 17 7 16.5523 7 16L7 10C7 9.44771 7.44772 9 8 9ZM11 10C11 9.44771 11.4477 9 12 9C12.5523 9 13 9.44771 13 10V16C13 16.5523 12.5523 17 12 17C11.4477 17 11 16.5523 11 16V10Z" fill-rule="evenodd" clip-rule="evenodd" fill="#252628" />
-        </svg>
+
+        <div class="calculator__block-remove" v-if="index > 0" @click="$emit('remove', item.id)">
+          <svg width="20" height="22" viewBox="0 0 20 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M8 2C7.73478 2 7.48043 2.10536 7.29289 2.29289C7.10536 2.48043 7 2.73478 7 3L7 4L13 4V3C13 2.73478 12.8946 2.48043 12.7071 2.29289C12.5196 2.10536 12.2652 2 12 2L8 2ZM15 4V3C15 2.20435 14.6839 1.44129 14.1213 0.87868C13.5587 0.31607 12.7956 0 12 0L8 0C7.20435 0 6.44129 0.31607 5.87868 0.87868C5.31607 1.44129 5 2.20435 5 3L5 4L1 4C0.447715 4 0 4.44772 0 5C0 5.55228 0.447715 6 1 6H2L2 19C2 19.7957 2.31607 20.5587 2.87868 21.1213C3.44129 21.6839 4.20435 22 5 22L15 22C15.7957 22 16.5587 21.6839 17.1213 21.1213C17.6839 20.5587 18 19.7957 18 19L18 6L19 6C19.5523 6 20 5.55228 20 5C20 4.44772 19.5523 4 19 4L15 4ZM4 6L4 19C4 19.2652 4.10536 19.5196 4.29289 19.7071C4.48043 19.8946 4.73478 20 5 20L15 20C15.2652 20 15.5196 19.8946 15.7071 19.7071C15.8946 19.5196 16 19.2652 16 19L16 6L4 6ZM8 9C8.55228 9 9 9.44771 9 10V16C9 16.5523 8.55228 17 8 17C7.44772 17 7 16.5523 7 16L7 10C7 9.44771 7.44772 9 8 9ZM11 10C11 9.44771 11.4477 9 12 9C12.5523 9 13 9.44771 13 10V16C13 16.5523 12.5523 17 12 17C11.4477 17 11 16.5523 11 16V10Z" fill-rule="evenodd" clip-rule="evenodd" fill="#252628" />
+          </svg>
+        </div>
       </div>
     </div>
 
-
-
-    <!-- Вторая колонка: Кем приходитесь (только если год < 2025) -->
-    <div v-if="selected_year < 2025" class="calculator__grid-column">
+    <!-- Правая колонка: Кем приходитесь -->
+    <div class="input-story-container">
       <div class="calculator__row-title-container space-beetwen m-b-8">
         <p class="p1-semibold ds-color-muted">Кем приходитесь</p>
       </div>
@@ -127,17 +139,53 @@ export default {
         placeholder="Выберите вариант"
       />
     </div>
+  </div>
 
+  <!-- РЕЖИМ 2: Год >= 2025. Компонент рендерится как одна ячейка в общей сетке родителя -->
+  <div v-else class="input-story-container">
+    <div class="calculator__row-title-container space-beetwen m-b-8">
+      <p class="p1-semibold ds-color-muted">Ребёнок</p>
+      <p class="p1-semibold ds-color-primary">{{ formatDecimal(currentLimit) }}</p>
+    </div>
 
+    <div class="calculator__input-with-remove">
+      <ds-multi-select
+        class="height-56"
+        :model-value="selectedChildOrderArray"
+        @update:model-value="handleChildOrderChange"
+        label-position="inside"
+        label="Какой по счёту в семье"
+        :options="area_activity_options"
+        :flat="true"
+        :single-select="true"
+        placeholder="Выберите вариант"
+        :hint="currentLimit > 0 ? `Сумма вычета до ${formatDecimal(currentLimit)} в месяц` : ''"
+      />
+      
+      <div class="calculator__row extra-small">
+        <DsCheckbox
+          :model-value="item.has_disability"
+          @update:model-value="val => updateField('has_disability', val)"
+          label="Есть инвалидность"
+          :show-text="true"
+          :size="'large'"
+        />
+      </div>
 
+      <div class="calculator__block-remove" v-if="index > 0" @click="$emit('remove', item.id)">
+        <svg width="20" height="22" viewBox="0 0 20 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M8 2C7.73478 2 7.48043 2.10536 7.29289 2.29289C7.10536 2.48043 7 2.73478 7 3L7 4L13 4V3C13 2.73478 12.8946 2.48043 12.7071 2.29289C12.5196 2.10536 12.2652 2 12 2L8 2ZM15 4V3C15 2.20435 14.6839 1.44129 14.1213 0.87868C13.5587 0.31607 12.7956 0 12 0L8 0C7.20435 0 6.44129 0.31607 5.87868 0.87868C5.31607 1.44129 5 2.20435 5 3L5 4L1 4C0.447715 4 0 4.44772 0 5C0 5.55228 0.447715 6 1 6H2L2 19C2 19.7957 2.31607 20.5587 2.87868 21.1213C3.44129 21.6839 4.20435 22 5 22L15 22C15.7957 22 16.5587 21.6839 17.1213 21.1213C17.6839 20.5587 18 19.7957 18 19L18 6L19 6C19.5523 6 20 5.55228 20 5C20 4.44772 19.5523 4 19 4L15 4ZM4 6L4 19C4 19.2652 4.10536 19.5196 4.29289 19.7071C4.48043 19.8946 4.73478 20 5 20L15 20C15.2652 20 15.5196 19.8946 15.7071 19.7071C15.8946 19.5196 16 19.2652 16 19L16 6L4 6ZM8 9C8.55228 9 9 9.44771 9 10V16C9 16.5523 8.55228 17 8 17C7.44772 17 7 16.5523 7 16L7 10C7 9.44771 7.44772 9 8 9ZM11 10C11 9.44771 11.4477 9 12 9C12.5523 9 13 9.44771 13 10V16C13 16.5523 12.5523 17 12 17C11.4477 17 11 16.5523 11 16V10Z" fill-rule="evenodd" clip-rule="evenodd" fill="#252628" />
+        </svg>
+      </div>
+    </div>
   </div>
 </template>
 
 <script>
 import store from "../../../store";
-import { DsMultiSelect } from '@ringsites/ui-components/DsMultiSelect'
+import { DsMultiSelect } from '@ringsites/ui-components/DsMultiSelect';
 import { DsCheckbox } from '@ringsites/ui-components';
-import {formatDecimal} from '../../../composible/formatDecimal';
+import { formatDecimal } from '../../../composible/formatDecimal';
 
 export default {
   props: {
@@ -148,6 +196,10 @@ export default {
     parent_category_options: { type: Array, required: true }
   },
   emits: ['remove'],
+  components: {
+    DsMultiSelect,
+    DsCheckbox
+  },
   methods: {
     formatDecimal,
 
@@ -160,7 +212,6 @@ export default {
     },
 
     handleChildOrderChange(selectedArray) {
-      // ds-multi-select возвращает массив [{id: 0, label: '...'}] или []
       const newId = selectedArray && selectedArray.length > 0 ? selectedArray[0].id : null;
       this.updateField('child_order_id', newId);
     },
@@ -171,7 +222,6 @@ export default {
     }
   },
   computed: {
-    // Преобразуем сохраненный id обратно в формат массива для ds-multi-select
     selectedChildOrderArray() {
       if (this.item.child_order_id === null || this.item.child_order_id === undefined) return [];
       const option = this.area_activity_options.find(opt => opt.id === this.item.child_order_id);
@@ -184,31 +234,11 @@ export default {
       return option ? [option] : [];
     },
 
-    // Вычисляем лимит на основе уже просчитанного в сторе ratio для выбранного порядка ребёнка
     currentLimit() {
       if (this.item.child_order_id === null || this.item.child_order_id === undefined) return 0;
       const option = this.area_activity_options.find(opt => opt.id === this.item.child_order_id);
       return option ? option.ratio : 0;
     }
-  },
-  components: {
-    DsMultiSelect,
-    DsCheckbox
   }
 }
 </script>
-
-Когда что-то меняю в полях приходит так
-[
-    {
-        "id": 0,
-        "child_order_id": 0,
-        "has_disability": false,
-        "parent_category_id": null
-    },
-    {
-        "child_order_id": 1,
-        "has_disability": true,
-        "parent_category_id": null
-    }
-]
