@@ -1,30 +1,33 @@
-array_added_child:
-[
-    {
-        "id": 0,
-        "child_order_id": 0,
-        "has_disability": false,
-        "parent_category_id": null
-    },
-    {
-        "child_order_id": 2,
-        "has_disability": false,
-        "parent_category_id": null
-    },
-    {
-        "id": null,
-        "child_order_id": null,
-        "has_disability": false,
-        "parent_category_id": null
-    },
-    {
-        "id": null,
-        "child_order_id": null,
-        "has_disability": false,
-        "parent_category_id": null
-    }
-]
+getters: {
+  // ... ваши существующие геттеры
 
-runtime-core.esm-bundler.js:51 [Vue warn]: VNode created with invalid key (NaN). VNode type: div 
-  at <ParentComponentForSelect> 
-  at <BlockStandardTaxDeduction>
+  // Возвращает массив child_order_id, которые выбраны более чем одним ребёнком
+  DUPLICATED_CHILD_ORDER_IDS: (state) => {
+    const array = state.standart_tax_deductions.onchild.array_added_child;
+    const counts = {};
+
+    // Считаем, сколько раз встречается каждый child_order_id
+    array.forEach(child => {
+      if (child.child_order_id !== null && child.child_order_id !== undefined) {
+        counts[child.child_order_id] = (counts[child.child_order_id] || 0) + 1;
+      }
+    });
+
+    // Возвращаем только те id, которые встречаются более одного раза
+    return Object.keys(counts)
+      .filter(key => counts[key] > 1)
+      .map(key => Number(key));
+  }
+}
+
+---------------
+:error="hasDuplicateError"
+
+// Проверяем, есть ли дубликат у текущего ребёнка
+    hasDuplicateError() {
+      if (this.item.child_order_id === null || this.item.child_order_id === undefined) {
+        return false;
+      }
+      const duplicatedIds = store.getters.DUPLICATED_CHILD_ORDER_IDS;
+      return duplicatedIds.includes(this.item.child_order_id);
+    },
