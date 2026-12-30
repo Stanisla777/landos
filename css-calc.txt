@@ -6,9 +6,9 @@ dropdownArea(e) {
     const parent = element.closest('.js-accordion-parent-calc');
     if (parent) {
       parent.classList.toggle('active');
+      const isActive = parent.classList.contains('active');
       
       if (parent.classList.contains('js-accordion-parent-calc-standard')) {
-        const isActive = parent.classList.contains('active');
         
         // Отменяем предыдущий обработчик, если он был
         if (parent._transitionHandler) {
@@ -16,25 +16,25 @@ dropdownArea(e) {
           parent._transitionHandler = null;
         }
         
-        // Создаём новый обработчик для transitionend
-        parent._transitionHandler = (event) => {
-          // Проверяем, что завершилась именно анимация grid-template-rows
-          if (event.propertyName === 'grid-template-rows') {
-            if (isActive) {
-              // После завершения анимации открытия добавляем active_2
-              parent.classList.add('active_2');
-            } else {
-              // После завершения анимации закрытия убираем active_2
-              parent.classList.remove('active_2');
+        if (isActive) {
+          // === ОТКРЫТИЕ ===
+          // Ждём окончания анимации, потом добавляем active_2
+          parent._transitionHandler = (event) => {
+            if (event.propertyName === 'grid-template-rows') {
+              // Проверяем, что блок всё ещё открыт (пользователь мог быстро кликнуть снова)
+              if (parent.classList.contains('active')) {
+                parent.classList.add('active_2');
+              }
+              parent.removeEventListener('transitionend', parent._transitionHandler);
+              parent._transitionHandler = null;
             }
-            // Удаляем обработчик после выполнения
-            parent.removeEventListener('transitionend', parent._transitionHandler);
-            parent._transitionHandler = null;
-          }
-        };
-        
-        // Добавляем обработчик
-        parent.addEventListener('transitionend', parent._transitionHandler);
+          };
+          parent.addEventListener('transitionend', parent._transitionHandler);
+        } else {
+          // === ЗАКРЫТИЕ ===
+          // СРАЗУ убираем active_2, чтобы overflow:hidden вернулся до анимации
+          parent.classList.remove('active_2');
+        }
       }
     }
   }
