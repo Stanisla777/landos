@@ -1,10 +1,41 @@
-.calculator__accordeon-block {
-    display: grid;
-    grid-template-rows: 0fr;
-    overflow: hidden;
-    transition-duration: 0.5s;
-    transition-property: grid-template-rows;
-    transition-timing-function: ease;
-    will-change: grid-template-rows;
-    padding-top: 8px;
+dropdownArea(e) {
+  const element = e.currentTarget;
+  const target = e.target;
+
+  if (!target.classList.contains('btn_s')) {
+    const parent = element.closest('.js-accordion-parent-calc');
+    if (parent) {
+      parent.classList.toggle('active');
+      
+      if (parent.classList.contains('js-accordion-parent-calc-standard')) {
+        const isActive = parent.classList.contains('active');
+        
+        // Отменяем предыдущий обработчик, если он был
+        if (parent._transitionHandler) {
+          parent.removeEventListener('transitionend', parent._transitionHandler);
+          parent._transitionHandler = null;
+        }
+        
+        // Создаём новый обработчик для transitionend
+        parent._transitionHandler = (event) => {
+          // Проверяем, что завершилась именно анимация grid-template-rows
+          if (event.propertyName === 'grid-template-rows') {
+            if (isActive) {
+              // После завершения анимации открытия добавляем active_2
+              parent.classList.add('active_2');
+            } else {
+              // После завершения анимации закрытия убираем active_2
+              parent.classList.remove('active_2');
+            }
+            // Удаляем обработчик после выполнения
+            parent.removeEventListener('transitionend', parent._transitionHandler);
+            parent._transitionHandler = null;
+          }
+        };
+        
+        // Добавляем обработчик
+        parent.addEventListener('transitionend', parent._transitionHandler);
+      }
+    }
+  }
 }
